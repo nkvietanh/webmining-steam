@@ -1,0 +1,79 @@
+# Cấu hình mặc định của dự án. Mọi tham số thu thập và phân tích nằm ở đây, không hard-code trong code.
+# Các giá trị đánh dấu "chốt sau pilot" sẽ được cập nhật sau G2 (xem docs/BLUEPRINT.md, mục 18).
+
+project:
+  random_seed: 42
+
+steam:
+  cc: us                  # quốc gia cho giá (USD). Quyết định D3
+  language: english       # ngôn ngữ metadata. Quyết định D3
+  request_delay_seconds: 1.5   # chốt sau pilot (mục 10.4)
+  user_agent_env: HTTP_USER_AGENT
+
+reviews:
+  filter: recent          # recent | updated | helpful | funny. Quyết định D5
+  language: all           # quyết định D4: lấy mọi ngôn ngữ, lọc tiếng Anh khi phân tích văn bản
+  review_type: all        # all | positive | negative
+  purchase_type: steam    # steam | all | non_steam_purchase
+  num_per_page: 100       # tối đa 100 theo tài liệu Steamworks
+  target_per_game: 200    # M. Chốt sau pilot (D1)
+
+sampling:
+  n_games: null           # D1: null = toàn bộ game trong khung. Đặt số (2.000–5.000) để dùng mẫu dự phòng
+  oversample_factor: 3    # chỉ dùng khi n_games có giá trị: số ứng viên = n_games * oversample_factor
+  release_scope: released_until_snapshot  # D2: toàn bộ game đã phát hành, không giới hạn năm đầu
+  snapshot_date: "2026-11-21"            # ngày thu thập (đặt lại khi chạy thật). Game phát hành sau ngày này bị loại
+  min_reviews: 1          # game phải có ít nhất số review này để vào mẫu
+
+collect:
+  max_attempts: 3          # số lần thử tối đa cho một app ở một giai đoạn. Chạy hết giai đoạn rồi mới thử lại app lỗi
+  retry_wait_seconds: 60   # nghỉ trước mỗi lượt thử lại (không nghỉ giữa các app)
+
+steamspy:
+  request_delay_seconds: 1.0   # giới hạn tốc độ chưa xác minh, đo ở pilot (mục 8.1)
+
+report:
+  sample_rows: 3         # số mẫu mỗi bảng khi chạy scripts/export_samples.py (ghi vào report/)
+
+pilot:
+  n_games: 40             # số game lấy ngẫu nhiên từ khung cho pilot (mục 10.1: 30–50)
+  store_probe_timeout: 10 # giây; nếu Store API không phản hồi, pilot ghi nhận và bỏ qua
+
+analysis:
+  success:
+    min_reviews_label: 30           # D13: game dưới ngưỡng không được gán nhãn
+    popularity_top_quantile: 0.75   # top 25% popularity
+    wilson_threshold: 0.80          # Wilson lower bound tối thiểu
+    failure_positive_ratio: 0.50
+    failure_popularity_bottom_quantile: 0.25
+  price_bins_usd: [0, 5, 15, 30, .inf]   # mục 12. Giá 0 (free) tách bằng is_free; nhóm trên 30$ là (30, inf]
+
+network:                  # hướng 1: phân tích mạng thể loại và tag (scripts/network/analyze_network.py)
+  louvain_seeds: 10       # số seed Louvain để đo độ ổn định (NMI)
+  louvain_resolution: 1.0 # độ phân giải Louvain; cao hơn cho nhiều cụm nhỏ hơn
+  top_n: 20               # số dòng hiển thị trong bảng top
+  top_tag_network: 50     # số tag vẽ trong mạng tag top (theo strength, biến thể ngưỡng chính)
+  main_threshold: 20      # ngưỡng dùng cho biểu đồ và nhận xét chính
+  cut_thresholds: [20, 50]  # ngưỡng số game tối thiểu để thử độ bền. Luôn có thêm biến thể "không cắt"
+  edge_min_jaccard: 0.05  # cạnh có jaccard thấp hơn ngưỡng này bị bỏ (áp dụng cho mọi biến thể đã cắt)
+
+text:                       # hướng 2: khai phá văn bản review (scripts/text/)
+  population_labels: [success, failure]  # nhóm game so sánh; middle không đưa vào phân tích chính
+  min_chars_for_lang: 20    # review ngắn hơn ngưỡng này không nhận diện ngôn ngữ (không dùng)
+  lang_target: en           # mã ngôn ngữ giữ lại (langdetect)
+  lang_workers: 8           # số tiến trình nhận diện ngôn ngữ
+  tfidf_min_df: 10          # từ xuất hiện ở ít hơn số review này bị bỏ
+  tfidf_max_df: 0.5         # từ xuất hiện ở hơn tỷ lệ này bị bỏ
+  tfidf_max_features: 20000
+  keyword_top_n: 20         # số từ khóa mỗi nhóm trong bảng
+  nmf_topics: 10            # số chủ đề NMF (đã chốt)
+  nmf_seeds: [0, 1, 2]      # seed để đo độ ổn định chủ đề
+  nmf_top_words: 10         # số từ hiển thị cho mỗi chủ đề
+  vader_threshold: 0.05     # compound >= ngưỡng này được coi là khuyến nghị (positive)
+  holm_alpha: 0.05
+
+behaviour:                  # hướng 3: hành vi người dùng (scripts/behaviour/)
+  population_labels: [success, failure]
+  min_reviews_robust: [30, 50, 100]   # ngưỡng số review của game để kiểm tra độ bền
+  wilson_alt: 0.85          # ngưỡng Wilson thay thế để kiểm tra độ bền của nhãn
+  alpha: 0.05

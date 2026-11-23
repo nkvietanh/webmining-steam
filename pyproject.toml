@@ -1,0 +1,63 @@
+[project]
+name = "webmining-steam"
+version = "0.1.0"
+description = "Phân tích thị trường Steam qua metadata và đánh giá người chơi"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.27",
+    "tenacity>=8.2",
+    "pandas>=2.2",
+    "pyarrow>=16.0",
+    "pyyaml>=6.0",
+    "pydantic>=2.7",
+    "langdetect>=1.0.9",
+    "vadersentiment>=3.3.2",
+    "scikit-learn>=1.9.1",
+    "mlxtend>=0.25.0",
+    "statsmodels>=0.15.0",
+    "scipy>=1.18.1",
+    "scikit-posthocs>=0.17.1",
+    "matplotlib>=3.11.2",
+    "streamlit>=1.67.0",
+    "networkx>=3.7",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/webmining"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = ["-p", "no:cacheprovider"]  # không tạo .pytest_cache
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# E402: script có matplotlib.use("Agg") trước khi import pyplot, nên import không đứng đầu file.
+# E501: script báo cáo và từ điển mô tả có nhiều chuỗi tiếng Việt dài.
+"scripts/text/analyze_text.py" = ["E402"]
+"scripts/network/analyze_network.py" = ["E402"]
+"scripts/behaviour/analyze_behaviour.py" = ["E402", "E501"]
+"scripts/text/robustness_text.py" = ["E402", "E501"]
+"tests/text/test_robustness.py" = ["E402"]
+"scripts/field_docs.py" = ["E501"]
+"scripts/behaviour/extract_behaviour.py" = ["E501"]
+"scripts/sensitivity/report_sensitivity.py" = ["E501"]
+"scripts/sensitivity/run_sensitivity.py" = ["E501"]

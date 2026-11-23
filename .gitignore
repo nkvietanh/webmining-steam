@@ -1,0 +1,20 @@
+# Dữ liệu: không đưa lên GitHub (dung lượng lớn, có thể tái tạo bằng scripts/collect.py)
+data/
+
+# Khóa API và cấu hình cục bộ
+.env
+.env.*
+!.env.example
+
+# Môi trường và cache
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Bản sao lưu và file tạm
+*.bak
+*.log
+*.tmp
