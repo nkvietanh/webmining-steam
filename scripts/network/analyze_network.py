@@ -275,7 +275,7 @@ def plot_top_tag_network(v: Variant, top_k: int, path: Path) -> None:
         title=f"Mạng {top_k} tag có strength cao nhất ({v.label}): màu theo cụm, cạnh theo jaccard",
         path=path,
         figsize=(14, 11),
-        font_size=8,
+        font_size=11,
     )
 
 
@@ -564,7 +564,7 @@ def main() -> int:
         title=f"Mạng thể loại ({genre_main.label}): màu theo cụm, cạnh theo jaccard",
         path=FIGURES / figures[1],
         figsize=(12, 9),
-        font_size=8,
+        font_size=14,
     )
     plot_top_tag_network(tag_main, 50, FIGURES / figures[2])
     plot_success_bars(

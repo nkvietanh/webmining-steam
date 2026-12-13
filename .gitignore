@@ -1,5 +1,7 @@
 # Dữ liệu: không đưa lên GitHub (dung lượng lớn, có thể tái tạo bằng scripts/collect.py)
 data/
+# Mẫu dữ liệu raw trong báo cáo: được đưa lên GitHub
+!report/data/
 
 # Khóa API và cấu hình cục bộ
 .env

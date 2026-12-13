@@ -68,7 +68,6 @@ Các file đi kèm quá trình tải (không phải dữ liệu phân tích):
 - **Owners là ước lượng dạng khoảng.** Phần lớn game nằm trong bucket thấp nhất `0 .. 20.000`.
 - **Tag thiếu** với khoảng 40% game.
 - **Thiên lệch sống sót:** chỉ có game còn trên Steam tại thời điểm thu thập.
-- **38 app metadata lỗi** với thông báo "không có trong phản hồi", đã thử đủ 3 lần.
 
 ## 3. Chuẩn đầu ra của dự án
 
@@ -130,27 +129,4 @@ Phần này viết trong báo cáo. Chọn một bài toán cụ thể, ví dụ
 - Phương pháp đề xuất, so sánh với một phương pháp cơ sở.
 - Cách đánh giá và hạn chế.
 
-Lưu ý: nếu làm nhóm, cần ghi rõ phân công từng thành viên.
-
-## 5. Các bước thực hiện đề xuất
-
-1. Làm sạch: khử trùng lặp review, loại BBCode và URL, nhận diện ngôn ngữ, đổi giá từ cent sang USD, xử lý owners dạng khoảng.
-2. Tạo bảng phân tích cấp game và cấp review từ `data/raw/`.
-3. Thực hiện các hướng phân tích đã chọn.
-4. Viết báo cáo, có phần hạn chế như mục 2.4.
-
-## 6. Ghi chú về việc tái lập
-
-- Dữ liệu raw là căn cứ duy nhất. Có thể tạo lại mọi bảng phân tích từ đây.
-- Ngày snapshot là 2026-11-21. Ghi rõ trong báo cáo.
-- Nếu cần thu thập lại, cần khóa Steam Web API trong `.env` (đã giữ lại trong dự án này), và cấu hình trong `configs/default.yaml`.
-
-## 9. Trạng thái triển khai
-
-Phần này ghi trạng thái, không thay đổi kế hoạch ở các mục trên.
-
-- Hướng 1 (cấu trúc web, chuẩn 1): hoàn thành. Tiến độ và quyết định: [I_NETWORK.md](I_NETWORK.md). Báo cáo: [report/network/ket_qua.md](../report/network/ket_qua.md) và hai nhận xét viết tay.
-- Hướng 2 (văn bản web, chuẩn 2): hoàn thành, gồm kiểm chứng độ bền. Tiến độ và hạn chế: [II_TEXT.md](II_TEXT.md). Báo cáo: [report/text/ket_qua.md](../report/text/ket_qua.md), [nhận xét](../report/text/nhan_xet.md) và [kiểm chứng](../report/text/do_ben.md).
-- Hướng 3 (hành vi người dùng, chuẩn 3): hoàn thành. Tiến độ và hạn chế: [III_BEHAVIOUR.md](III_BEHAVIOUR.md). Báo cáo: [report/behaviour/ket_qua.md](../report/behaviour/ket_qua.md) và [nhận xét](../report/behaviour/nhan_xet.md).
-- Hướng 4 (học máy và trực quan), hướng 5 (đề xuất phương pháp): chưa bắt đầu. Nhãn thành công cho hướng 4 đã có sẵn từ hướng 1 (`data/processed/network/game_labels.parquet`).
 

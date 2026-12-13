@@ -1,0 +1,630 @@
+% !TEX program = xelatex
+% Presentation - Group 22 - Web Mining (15 slides, 16:9, about 10-12 minutes)
+% Build (from report/slide):  xelatex Group22_Slide.tex   (run twice)
+
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage{fontspec}
+\usepackage[english]{babel}
+\IfFileExists{/mnt/c/Windows/Fonts/arial.ttf}{%
+  \setmainfont{arial.ttf}[Path=/mnt/c/Windows/Fonts/,BoldFont=arialbd.ttf,ItalicFont=ariali.ttf,BoldItalicFont=arialbi.ttf]%
+}{%
+  \setmainfont{DejaVu Sans}%
+}
+\setmonofont{DejaVu Sans Mono}[Scale=0.85]
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,shapes.geometric,arrows.meta}
+
+% ---------------- Palette
+\definecolor{navy}{RGB}{31,78,121}
+\definecolor{blue}{RGB}{42,120,214}
+\definecolor{orange}{RGB}{235,104,52}
+\definecolor{ink}{RGB}{31,35,40}
+\definecolor{muted}{RGB}{95,105,115}
+\definecolor{lightbg}{RGB}{234,241,248}
+\definecolor{gridc}{RGB}{210,218,228}
+
+\setbeamercolor{normal text}{fg=ink}
+\setbeamercolor{structure}{fg=navy}
+\setbeamercolor{alerted text}{fg=orange}
+\setbeamercolor{block title}{bg=navy,fg=white}
+\setbeamercolor{block body}{bg=lightbg,fg=ink}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\color{navy}$\blacksquare$}
+\setbeamertemplate{itemize subitem}{\color{blue}$\bullet$}
+\setbeamertemplate{enumerate items}[default]
+\setbeamerfont{frametitle}{size=\LARGE,series=\bfseries}
+\setbeamerfont{normal text}{size=\normalsize}
+\setbeamerfont{itemize/enumerate body}{size=\normalsize}
+\setbeamerfont{block title}{size=\normalsize}
+
+\setbeamertemplate{headline}{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[navy] (current page.north west) rectangle ([yshift=-0.13\paperheight]current page.north east);
+    \fill[orange] ([yshift=-0.13\paperheight]current page.north west) rectangle ([yshift=-0.13\paperheight-0.6mm]current page.north east);
+  \end{tikzpicture}%
+}
+\setbeamertemplate{frametitle}{%
+  \vspace*{0.015\paperheight}%
+  \color{white}\usebeamerfont{frametitle}\insertframetitle\par
+}
+\setbeamertemplate{footline}{%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=3ex,dp=1ex,leftskip=1.2em,rightskip=1.2em]{footline}
+    \footnotesize\color{muted}
+    Group 22 \hfill Analysis of the Steam Market \hfill \insertframenumber\,/\,\inserttotalframenumber
+  \end{beamercolorbox}
+}
+
+% Takeaway strip at the bottom of a slide
+\newcommand{\takeaway}[1]{%
+  \par\vspace{0.2cm}%
+  \fcolorbox{orange}{lightbg}{\parbox{0.96\linewidth}{\small\textbf{\color{navy}Takeaway:}\ #1}}%
+}
+% Big-number card (value, caption)
+\newcommand{\card}[2]{%
+  \begin{tikzpicture}
+    \fill[white,rounded corners=4pt,draw=navy!25] (0,0) rectangle (3.7,1.7);
+    \fill[navy] (0,0) rectangle (0.12,1.7);
+    \node[anchor=north west,font=\bfseries\fontsize{24}{28}\selectfont,color=navy] at (0.35,1.5) {#1};
+    \node[anchor=north west,font=\small,color=muted,text width=3.2cm,align=left] at (0.35,0.85) {#2};
+  \end{tikzpicture}%
+}
+% Bar row for a horizontal bar table: label | bar of length #2 | value #3
+\newcommand{\barrow}[4]{#1 & \textcolor{#4}{\rule[-1pt]{#2}{7pt}}\ {\small\bfseries #3}\\}
+
+% Method strip: four step chips joined by arrows
+\newcommand{\chipbox}[1]{\colorbox{navy}{\parbox[c][1.05cm][c]{2.45cm}{\centering\scriptsize\bfseries\color{white}#1}}}
+\newcommand{\steps}[4]{%
+  \noindent\chipbox{#1}\hfill{\color{orange}\Large$\rightarrow$}\hfill\chipbox{#2}\hfill{\color{orange}\Large$\rightarrow$}\hfill\chipbox{#3}\hfill{\color{orange}\Large$\rightarrow$}\hfill\chipbox{#4}\par\vspace{0.25cm}%
+}
+
+\title{Analysis of the Steam Market through Game Metadata and Player Reviews}
+\subtitle{Web Mining - Group 22}
+\author{Nguyễn Khắc Việt Anh \and Phạm Quốc Thái \and Trần Quốc Tuấn}
+\date{\today}
+
+\begin{document}
+
+% ============================================================ 1 Title
+{
+\setbeamertemplate{headline}{}
+\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[navy] (current page.north west) rectangle (current page.south east);
+    \fill[blue!35!navy] ([yshift=-0.78\paperheight]current page.north west) rectangle (current page.south east);
+  \end{tikzpicture}
+  \vspace{0.1cm}
+  {\color{orange}\bfseries\small WEB MINING \quad$\cdot$\quad FINAL PRESENTATION\par}
+  \vspace{0.3cm}
+  {\color{white}\bfseries\fontsize{26}{32}\selectfont Analysis of the Steam Market\par}
+  \vspace{0.15cm}
+  {\color{white}\fontsize{17}{21}\selectfont through game metadata and player reviews\par}
+  \vspace{0.6cm}
+  {\color{orange}\rule{0.45\textwidth}{1.4mm}}\par
+  \vspace{0.6cm}
+  {\color{white}\large Group 22\par}
+  \vspace{0.3cm}
+  {\color{white}\normalsize Nguyễn Khắc Việt Anh \quad (20235471)\\
+  Phạm Quốc Thái \quad (20235558)\\
+  Trần Quốc Tuấn \quad (20235569)\par}
+  \vspace{0.9cm}
+  {\color{white}\small\texttt{github.com/nkvietanh/webmining-steam}\par}
+\end{frame}
+}
+
+% ============================================================ 2 Motivation
+\begin{frame}{Why this question?}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.36\textwidth}
+      \card{139,486}{games released up to 21 Nov 2026}\\[0.25cm]
+      \card{967,026}{stored reviews (up to 200 per game)}
+    \end{column}
+    \begin{column}{0.6\textwidth}
+      \begin{block}{Research question}
+        What separates \alert{successful} from \alert{unsuccessful} games, and can success be \alert{predicted at launch}?
+      \end{block}
+      \vspace{0.2cm}
+      \begin{itemize}
+        \item Steam: hundreds of thousands of games, millions of reviews
+        \item Public data, quantitative methods, reproducible code
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \vspace{0.35cm}
+  \begin{tikzpicture}[every node/.style={font=\footnotesize\bfseries,align=center,text=white}]
+    \node[fill=navy,rounded corners=5pt,minimum width=2.0cm,minimum height=1.05cm] at (1.0,0) {1 Genres\\and tags};
+    \node[fill=blue,rounded corners=5pt,minimum width=2.0cm,minimum height=1.05cm] at (3.25,0) {2 Review\\text};
+    \node[fill=navy,rounded corners=5pt,minimum width=2.0cm,minimum height=1.05cm] at (5.5,0) {3 Player\\behaviour};
+    \node[fill=blue,rounded corners=5pt,minimum width=2.0cm,minimum height=1.05cm] at (7.75,0) {4 Machine\\learning};
+    \node[fill=orange,rounded corners=5pt,minimum width=2.0cm,minimum height=1.05cm] at (10.0,0) {5 Publisher\\history};
+    \foreach \x in {2.1,4.35,6.6,8.85} {
+      \draw[-{Stealth[length=2.5mm]},line width=1pt,muted] (\x,0) -- (\x+0.25,0);
+    }
+  \end{tikzpicture}
+\end{frame}
+
+% ============================================================ 3 Data
+\begin{frame}{Data: two sources, one snapshot}
+  \begin{tikzpicture}[every node/.style={font=\footnotesize\bfseries,align=center,text=white}]
+    \node[fill=navy,rounded corners=5pt,minimum width=2.4cm,minimum height=0.95cm] at (1.2,0) {1 Sampling\\frame};
+    \node[fill=blue,rounded corners=5pt,minimum width=2.4cm,minimum height=0.95cm] at (4.05,0) {2 Store\\metadata};
+    \node[fill=navy,rounded corners=5pt,minimum width=2.4cm,minimum height=0.95cm] at (6.9,0) {3 Reviews\\(paged)};
+    \node[fill=blue,rounded corners=5pt,minimum width=2.4cm,minimum height=0.95cm] at (9.75,0) {4 SteamSpy\\tags, price};
+    \foreach \x in {2.45,5.3,8.15} {
+      \draw[-{Stealth[length=2.5mm]},line width=1pt,muted] (\x,0) -- (\x+0.2,0);
+    }
+    \node[font=\footnotesize,muted] at (5.5,-0.8) {State kept in SQLite \,$\cdot$\, 3 retries \,$\cdot$\, resumable};
+  \end{tikzpicture}
+  \vspace{0.5cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.5\textwidth}
+      \begin{tabular}{lr}
+        \toprule
+        Measure & Value \\
+        \midrule
+        Eligible games & 139,486 \\
+        Game--genre pairs & 331,674 \\
+        Game--tag pairs & 1,176,167 \\
+        Reviews stored & 967,026 \\
+        Games with a label & 29,148 \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \begin{block}{Limits of the data}
+        \begin{itemize}
+          \item 41\% of games have no tags
+          \item Only the 200 most recent reviews per game
+          \item Price is the price at snapshot time
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \takeaway{two public sources, joined by application ID, frozen at one date.}
+\end{frame}
+
+% ============================================================ Data sample
+\begin{frame}{Data sample: one game, three sources}
+  \textbf{Counter-Strike 2} (app 730), one real record per source
+  \vspace{0.25cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.33\textwidth}
+      \textbf{Steam Store}\\[0.1cm]
+      {\footnotesize\begin{tabular}{@{}p{1.15cm}p{2.55cm}@{}}
+        \toprule
+        Field & Value \\ \midrule
+        appid & 730 \\
+        name & Counter-Strike 2 \\
+        type & 0 (game) \\
+        success & 1 \\
+        release & 21 Aug 2012 \\
+        platforms & Windows, Linux \\
+        \bottomrule
+      \end{tabular}}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \textbf{SteamSpy}\\[0.1cm]
+      {\footnotesize\begin{tabular}{@{}p{1.15cm}p{2.55cm}@{}}
+        \toprule
+        Field & Value \\ \midrule
+        appid & 730 \\
+        name & Counter-Strike: Global Offensive (old) \\
+        positive & 7,642,084 \\
+        negative & 1,173,003 \\
+        price & 0 (free) \\
+        genre & Action, Free To Play \\
+        \bottomrule
+      \end{tabular}}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \textbf{Review}\\[0.1cm]
+      {\footnotesize\begin{tabular}{@{}p{1.15cm}p{2.55cm}@{}}
+        \toprule
+        Field & Value \\ \midrule
+        voted\_up & true \\
+        votes\_up & 276 \\
+        playtime & 50,378 min \\
+        written & 7 Oct 2026 \\
+        text & ``the game is fun but the anti cheat software is terrible'' \\
+        \bottomrule
+      \end{tabular}}
+    \end{column}
+  \end{columns}
+  \takeaway{records are joined by application ID; SteamSpy's name is outdated, so we never join on names.}
+\end{frame}
+
+% ============================================================ 4 Labels
+\begin{frame}{Label: success, failure, or middle}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.5\textwidth}
+      Games need $\ge$ 30 reviews. Two signals:
+      \begin{itemize}
+        \item \textbf{Popularity}: percentile of reviews within the release year
+        \item \textbf{Quality}: lower 95\% Wilson bound of the positive share
+      \end{itemize}
+      \vspace{0.2cm}
+      \begin{tabular}{ll}
+        \toprule
+        Label & Rule \\
+        \midrule
+        \alert{success} & popularity $\ge$ 0.75 and Wilson $\ge$ 0.80 \\
+        \alert{failure} & popularity $\le$ 0.25 or positive share $<$ 0.50 \\
+        middle & labelled, neither of the above \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \textbf{Labelled games}
+      \vspace{0.15cm}
+      \begin{tabular}{@{}l@{\hspace{6pt}}l@{}}
+        \barrow{success}{0.9cm}{4,889}{orange}
+        \barrow{failure}{1.5cm}{8,056}{navy}
+        \barrow{middle}{3.0cm}{16,203}{blue}
+      \end{tabular}
+    \end{column}
+  \end{columns}
+  \takeaway{success and failure cannot both hold, so the priority rule never changes a label.}
+\end{frame}
+
+% ============================================================ 5 Method
+\begin{frame}{Method: time split and leakage control}
+  \begin{tikzpicture}[font=\footnotesize\bfseries]
+    \fill[blue!70] (0,0) rectangle (6.9,0.75);
+    \fill[orange] (6.9,0) rectangle (11.0,0.75);
+    \node[white] at (3.45,0.375) {Train: before 2022 \,\,\, 6,732 games};
+    \node[white] at (8.95,0.375) {Test: 2022+ \,\,\, 6,213};
+    \node[below,font=\footnotesize,muted] at (6.9,-0.05) {cut-off 2022 \,(test share $\approx$ 50\%)};
+  \end{tikzpicture}
+  \vspace{0.6cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Leakage rule}
+        Excluded from prediction:
+        \begin{itemize}
+          \item everything that builds the label (reviews, percentile, Wilson)
+          \item accumulated after launch (tag count, owners, playtime, review stats)
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Protocol}
+        \begin{itemize}
+          \item Hyperparameters chosen by CV on train only
+          \item Test set used once, for evaluation
+          \item Automated test: no feature may be a leakage column
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \takeaway{the split is by time, so the model never sees the future.}
+\end{frame}
+
+% ============================================================ 6 Direction 1
+\begin{frame}{Direction 1: genres and tags form clusters}
+  \steps{Co-occurrence graph (Jaccard weights)}{Keep items with support $\ge$ 20 / 50}{Louvain clusters over 10 seeds}{Cluster success rate: $\chi^2$ + permutation}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.9\textwidth}
+      \textbf{Success rate by tag cluster}\par
+      \vspace{0.1cm}
+      \noindent\begin{tabular}{@{}l@{\hspace{5pt}}l@{}}
+        \barrow{\scriptsize C3 RPG, Fantasy}{1.8cm}{0.201}{navy}
+        \barrow{\scriptsize C6 3D, Atmospheric}{1.8cm}{0.199}{navy}
+        \barrow{\scriptsize C4 Multiplayer}{1.7cm}{0.193}{navy}
+        \barrow{\scriptsize C5 Simulation}{1.7cm}{0.192}{navy}
+        \barrow{\scriptsize C2 Strategy}{1.5cm}{0.172}{blue}
+        \barrow{\scriptsize C1 Singleplayer}{1.5cm}{0.168}{blue}
+        \barrow{\scriptsize C7 Story Rich}{1.4cm}{0.153}{orange}
+      \end{tabular}
+      \vspace{0.15cm}
+      \par\vspace{0.1cm}{\small Baseline 0.176. Differences significant ($p \approx 7\cdot10^{-6}$); permutation within year $p = 0.013$.}
+    \end{column}
+  \end{columns}
+  \takeaway{the structure is real, but its effect on success is small.}
+\end{frame}
+
+% ============================================================ Direction 1 close-up
+\begin{frame}{Direction 1: the genre network, up close}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.64\textwidth}
+      \includegraphics[height=4.8cm]{figures/network_genre_closeup.png}
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \begin{block}{Five clusters}
+        {\small
+        \begin{itemize}
+          \item \textbf{Core}: 8 genres
+          \item \textbf{Tools}: 4 genres
+          \item \textbf{Mature}: 4 genres
+          \item \textbf{F2P, MMO}: 2 genres
+          \item \textbf{Sports, Racing}: 2 genres
+        \end{itemize}}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \takeaway{Simulation has the highest betweenness (0.082): it bridges the core cluster to Racing and Sports.}
+\end{frame}
+
+% ============================================================ 7 Direction 2 words and topics
+\begin{frame}{Direction 2: what successful reviews talk about}
+  \steps{Clean text, keep English reviews}{Log-odds words and TF-IDF}{NMF topics ($k=10$), Holm test}{VADER vs TF-IDF + logistic}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.46\textwidth}
+      \textbf{Distinctive words} (log-odds $z$)
+      \vspace{0.15cm}
+      \begin{tabular}{lrlr}
+        \toprule
+        \multicolumn{2}{l}{\alert{success}} & \multicolumn{2}{l}{\alert{failure}} \\
+        \midrule
+        best & 61.4 & players & $-55.1$ \\
+        amazing & 60.4 & developer & $-43.6$ \\
+        love & 58.8 & controls & $-41.7$ \\
+        fun & 54.5 & puzzle & $-39.3$ \\
+        story & 53.4 & vr & $-38.7$ \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \textbf{Topics: success minus failure}
+      \vspace{0.15cm}
+      \begin{tabular}{lr}
+        \toprule
+        Topic & Difference \\
+        \midrule
+        1 story, gameplay, bugs & \alert{$-0.064$} \\
+        5 best, played & \textcolor{navy}{$+0.037$} \\
+        6 love, amazing & \textcolor{navy}{$+0.031$} \\
+        4 great, great story & \textcolor{navy}{$+0.020$} \\
+        2 fun, friends & \textcolor{navy}{$+0.018$} \\
+        8 it's worth & \alert{$-0.030$} \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+  \end{columns}
+  \takeaway{success praises the game and its story; failure complains about controls and the development state.}
+\end{frame}
+
+% ============================================================ 8 Direction 2 models
+\begin{frame}{Direction 2: lexicon vs learned model}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.56\textwidth}
+      \textbf{Classifying recommendations (AUC)}
+      \vspace{0.25cm}
+      \begin{tabular}{@{}l@{\hspace{6pt}}l@{}}
+        \barrow{VADER lexicon}{2.5cm}{0.772}{blue}
+        \barrow{TF-IDF + logistic}{3.0cm}{0.947}{navy}
+      \end{tabular}
+      \vspace{0.3cm}
+      \begin{itemize}
+        \item Cross-validated: $0.947 \pm 0.002$ (TF-IDF)
+        \item VADER does not beat the majority baseline on success reviews
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \begin{block}{Robustness}
+        \begin{itemize}
+          \item 20 reviews per game: Spearman $\rho = 0.855$
+          \item 12 label variants: topic 1 significant in 12/12
+          \item Topic names are suggestions, not yet checked by an independent reader
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \takeaway{general sentiment tools miss what the data itself reveals.}
+\end{frame}
+
+% ============================================================ 9 Direction 3
+\begin{frame}{Direction 3: how reviewers behave}
+  \steps{Remove duplicates, log-transform}{Mann-Whitney, rank-biserial}{Match on year $\times$ popularity decile}{Game-level bootstrap CI}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.6\textwidth}
+      \textbf{Matched difference (success $-$ failure), 95\% CI}
+      \vspace{0.2cm}
+      \begin{tikzpicture}[font=\footnotesize]
+        \draw[gridc] (5.4,-0.2) -- (5.4,-3.7);
+        \foreach \x/\l in {-0.5/$-0.5$,0/$0$,0.5/$0.5$} {\draw[gridc] (5.4+4.2*\x,-0.2) -- (5.4+4.2*\x,-3.7); \node[below,muted] at (5.4+4.2*\x,-3.75) {\l};}
+        \foreach \y/\n/\v/\lo/\hi in {0/{Word count}/-0.304/-0.566/-0.032, 1/{Helpful votes}/-0.503/-0.730/-0.289, 2/{Playtime written}/-0.053/-0.252/0.188, 3/{Reviews by writer}/0.279/0.137/0.421} {
+          \node[anchor=west] at (0,-0.55-0.85*\y) {\n};
+          \draw[navy,line width=1.2pt] (5.4+4.2*\lo,-0.55-0.85*\y) -- (5.4+4.2*\hi,-0.55-0.85*\y);
+          \fill[orange] (5.4+4.2*\v,-0.55-0.85*\y) circle (2.4pt);
+          \node[anchor=west] at (7.7,-0.55-0.85*\y) {\v};
+        }
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.34\textwidth}
+      \begin{block}{Within the same year and popularity}
+        \begin{itemize}
+          \item Successful reviews are \alert{shorter}
+          \item and get \alert{fewer votes}
+          \item Playtime: no reliable difference
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \takeaway{raw comparisons mislead; matching on popularity keeps the real signal.}
+\end{frame}
+
+% ============================================================ 10 Direction 4 models
+\begin{frame}{Direction 4: predicting the label at launch}
+  \steps{Launch-time features only}{Train before 2022, test after}{GroupKFold CV on train only}{Test once + permutation importance}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.56\textwidth}
+      \textbf{Test-set AUC} (6,213 games)
+      \vspace{0.2cm}
+      \begin{tabular}{@{}l@{\hspace{6pt}}l@{}}
+        \barrow{Year only}{1.7cm}{0.498}{muted}
+        \barrow{Logistic regression}{2.44cm}{0.718}{blue}
+        \barrow{Random forest}{2.43cm}{0.716}{blue}
+        \barrow{Gradient boosting}{2.45cm}{0.722}{navy}
+      \end{tabular}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \begin{block}{Notes}
+        \begin{itemize}
+          \item All three beat the year-only baseline
+          \item AUCs are close: no clear winner
+          \item F1 at threshold 0.5: gradient boosting 0.583
+          \item $n\_tags$ dropped: it accumulates after launch
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \takeaway{launch-time data predicts the label moderately well.}
+\end{frame}
+
+% ============================================================ 11 Direction 4 importance
+\begin{frame}{Direction 4: price matters most}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.58\textwidth}
+      \includegraphics[width=\linewidth]{figures/importance_slide.png}
+      \begin{center}\footnotesize AUC drop when each feature group is shuffled\end{center}
+    \end{column}
+    \begin{column}{0.38\textwidth}
+      \textbf{Success rate by price (USD)}
+      \vspace{0.15cm}
+      \begin{tabular}{@{}l@{\hspace{6pt}}l@{}}
+        \barrow{Free}{0.5cm}{0.148}{muted}
+        \barrow{Under 5}{0.8cm}{0.203}{blue}
+        \barrow{5 to 10}{1.2cm}{0.320}{blue}
+        \barrow{10 to 20}{1.9cm}{0.514}{navy}
+        \barrow{20 and above}{2.6cm}{0.715}{navy}
+      \end{tabular}
+      \vspace{0.15cm}
+      {\footnotesize Snapshot price, not the launch price.}
+    \end{column}
+  \end{columns}
+  \takeaway{price is the strongest signal; genres add a smaller one (AUC drop 0.016).}
+\end{frame}
+
+% ============================================================ 12 Direction 5 idea and results
+\begin{frame}{Direction 5: publisher history (our proposal)}
+  \steps{Past-only publisher history}{Fold-aware CV (no leakage)}{Paired bootstrap vs GBM}{Placebo + sensitivity checks}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Idea}
+        Smoothed success share of the same publisher's \alert{earlier} games ($k=5$):
+        $$\mathrm{hist\_rate} = \frac{k\,p_0 + S}{k+N}$$
+        Only games from earlier years. Added to the Direction 4 model.
+      \end{block}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \textbf{Test-set AUC}
+      \vspace{0.15cm}
+      \begin{tabular}{@{}l@{\hspace{6pt}}l@{}}
+        \barrow{\scriptsize Year only}{0.4cm}{0.498}{muted}
+        \barrow{\scriptsize Direction 4 GBM}{2.4cm}{0.722}{blue}
+        \barrow{\scriptsize Proposal}{2.9cm}{0.781}{orange}
+      \end{tabular}
+      \vspace{0.2cm}
+      \textbf{+0.058} over GBM, 95\% CI $[0.051;\,0.066]$\\
+      Pre-registered rule: \alert{passed}
+    \end{column}
+  \end{columns}
+  \takeaway{publisher history adds a real signal on top of launch metadata.}
+\end{frame}
+
+% ============================================================ 13 Direction 5 checks
+\begin{frame}{Direction 5: where the gain comes from}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.5\textwidth}
+      \textbf{Gain over GBM, by history status}
+      \vspace{0.2cm}
+      \begin{tabular}{@{}l@{\hspace{6pt}}l@{}}
+        \barrow{\scriptsize With history (2,108)}{2.3cm}{+0.129}{navy}
+        \barrow{\scriptsize Without (4,105)}{0.2cm}{+0.009}{muted}
+      \end{tabular}
+      \vspace{0.3cm}
+      \begin{itemize}
+        \item Placebo (random publishers): $-0.003$, no gain
+        \item Without history, the small gain is the \alert{new-publisher flag} alone (+0.010)
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Robustness}
+        \begin{itemize}
+          \item Gain stays positive for $k \in \{1,5,20\}$ and $L \in \{0,1,2\}$
+          \item Range: \textbf{0.047 to 0.073}
+          \item Brier score: \textbf{0.180} vs 0.204 (Direction 4)
+          \item Only 34\% of test games have a publisher history
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \takeaway{the gain is real, but concentrated where a publisher track record exists.}
+\end{frame}
+
+% ============================================================ 14 Answers and limits
+\begin{frame}{Answers to our five questions}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.52\textwidth}
+      \begin{enumerate}
+        \item \textbf{Genres/tags}: clear clusters, small effect on success
+        \item \textbf{Reviews}: successful ones praise and tell the story
+        \item \textbf{Writers}: successful reviews shorter, fewer votes
+        \item \textbf{Launch data}: AUC $\approx$ 0.72; price is the main signal
+        \item \textbf{Publisher history}: AUC 0.722 $\rightarrow$ 0.781
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{block}{Limits}
+        \begin{itemize}
+          \item Correlation, not causation
+          \item AUC moves with the label definition (0.64--0.73)
+          \item Current price, not launch price
+          \item Delisted games are missing
+          \item No independent human check yet (topic names, VADER errors)
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \takeaway{the answers are moderate and conditional, and we say so.}
+\end{frame}
+
+% ============================================================ 15 Conclusion
+\begin{frame}{Conclusion}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.6\textwidth}
+      \begin{block}{What we delivered}
+        A reproducible pipeline: collection, labels, five analyses, time-based tests, leakage control, placebo and sensitivity checks.
+      \end{block}
+      \vspace{0.25cm}
+      \begin{block}{Next steps}
+        \begin{itemize}
+          \item Independent review of topic names and VADER errors
+          \item Collect launch-time prices
+          \item Control for review age in the vote analysis
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.36\textwidth}
+      \begin{block}{Main finding}
+        Publisher history lifts the test-set AUC from \alert{0.722} to \alert{0.781}, with no gain from the placebo.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ============================================================ 16 Thank you
+{
+\setbeamertemplate{headline}{}
+\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[navy] (current page.north west) rectangle (current page.south east);
+    \fill[orange] ([yshift=-0.62\paperheight]current page.north west) rectangle ([yshift=-0.62\paperheight-1.2mm]current page.north east);
+  \end{tikzpicture}
+  \vspace{1.6cm}
+  {\color{white}\bfseries\fontsize{40}{46}\selectfont Thank you\par}
+  \vspace{0.6cm}
+  {\color{white}\fontsize{20}{24}\selectfont Questions and discussion\par}
+  \vspace{1.8cm}
+  {\color{white}\large github.com/nkvietanh/webmining-steam\par}
+\end{frame}
+}
+
+\end{document}

@@ -23,6 +23,8 @@ HAND_WRITTEN = [
     REPORT / "network" / "do_ben_va_thanh_cong.md",
     REPORT / "text" / "nhan_xet.md",
     REPORT / "behaviour" / "nhan_xet.md",
+    REPORT / "ml" / "nhan_xet.md",
+    REPORT / "method" / "nhan_xet.md",
     *sorted(p for p in (ROOT / "notebooks").glob("*.md") if p.name != "GIOI_THIEU.md"),
 ]
 # Các ngưỡng và tham số được ghi trong mô tả, không phải kết quả đo.

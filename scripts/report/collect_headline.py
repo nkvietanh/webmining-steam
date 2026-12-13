@@ -74,6 +74,9 @@ def main() -> int:
     out["text_english"] = ext["english"]
     out["text_unknown_lang"] = ext["lang_counts"].get("unknown", 0)
     out["text_games_population"] = ext["games_in_population"]
+    en = pd.read_parquet(TEXT_DIR / "reviews.parquet", columns=["app_id", "lang"])
+    en = en[en["lang"] == "en"]
+    out["text_capped_20_reviews"] = int(en.groupby("app_id").head(20).shape[0])
 
     beh = json.loads((BEHAVIOUR_DIR / "extract_summary.json").read_text(encoding="utf-8"))
     out["behaviour_reviews_dedup"] = beh["reviews_after_dedup"]

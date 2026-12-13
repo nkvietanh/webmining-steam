@@ -77,3 +77,13 @@ behaviour:                  # hướng 3: hành vi người dùng (scripts/behav
   min_reviews_robust: [30, 50, 100]   # ngưỡng số review của game để kiểm tra độ bền
   wilson_alt: 0.85          # ngưỡng Wilson thay thế để kiểm tra độ bền của nhãn
   alpha: 0.05
+
+ml:                         # hướng 4: học máy và dashboard (scripts/ml/)
+  random_seed: 42           # seed chung cho mô hình, chia dữ liệu và bootstrap
+  top_genres: 20            # số thể loại one-hot; phần còn lại gộp vào "khác"
+  test_cut_year: 2022       # năm cắt chia theo thời gian (train < năm, test >= năm); chọn bằng suggest_cut_year
+  group_kfold_splits: 5     # số fold của GroupKFold theo nhà phát hành (phương án dự phòng)
+  cv_folds: 5               # số fold CV trên tập train để chọn siêu tham số
+  permutation_repeats: 30   # số lần xáo trộn cho permutation importance
+  bootstrap_reps: 500       # số lần bootstrap cho khoảng tin cậy trên tập test
+  min_reviews_robust: 50    # ngưỡng số review của game cho kiểm tra độ bền (Phần 6)

@@ -1,128 +1,260 @@
-# Hướng 1: mạng thể loại và tag, tiến độ và ghi chép
+# Hướng 1: Cấu trúc mạng thể loại và tag
 
-Hướng 1 trả lời: thể loại và tag đi cùng nhau thế nào trên Steam, thể loại nào là trung tâm, và các nhóm nào tự nhiên hình thành. Mục tiêu giải thích chi tiết nằm ở [GIOI_THIEU.md](GIOI_THIEU.md), mục 4, hướng 1. Hướng 2 (khai phá văn bản review) có tài liệu riêng: [II_TEXT.md](II_TEXT.md).
+**Câu hỏi nghiên cứu.** Thể loại và tag đi cùng nhau thế nào trên Steam? Thể loại nào là trung tâm? Các nhóm nào hình thành tự nhiên, và tỷ lệ game thành công có khác nhau giữa các nhóm đó không?
+
+Mục tiêu chi tiết và chuẩn đầu ra nằm ở [GIOI_THIEU.md](GIOI_THIEU.md), mục 4, hướng 1. Hướng 2 (văn bản review) xem [II_TEXT.md](II_TEXT.md), hướng 3 (hành vi người chơi) xem [III_BEHAVIOUR.md](III_BEHAVIOUR.md).
+
+---
 
 ## 1. Dữ liệu đầu vào
 
-- Nguồn: `data/raw/steamspy/`, lấy `genre` (chuỗi) và `tags` (dict tag → số vote).
-- Quần thể: 139.486 game đủ điều kiện, lấy từ `app_store.eligible = 1` trong `data/state.sqlite`.
-- Chênh lệch: có 139.489 file SteamSpy, nhưng 3 game (4563290, 5398150, 5013430) không đủ điều kiện ở snapshot 2026-11-21, nên bị loại.
+| Thông tin | Giá trị |
+|---|---|
+| Nguồn | SteamSpy `appdetails`, file raw `data/raw/steamspy/<app_id>.json.gz` |
+| Trường dùng | `genre` (chuỗi, phân tách bằng dấu phẩy), `tags` (dict: tên tag → số vote) |
+| Quần thể | 139.486 game đủ điều kiện (`app_store.eligible = 1` trong `data/state.sqlite`) |
+| Nhãn thành công | `data/processed/network/game_labels.parquet` (xem mục 3.4) |
 
-## 2. Các bước đã làm
+**Điều kiện đủ.** Một app là game đủ điều kiện nếu là game (type = 0), phát hành thành công, không ở trạng thái sắp ra mắt, và ngày phát hành không sau ngày snapshot 21/11/2026.
 
-| Bước | Mô tả | Trạng thái |
+**Ghi chú về dữ liệu.** Có 139.489 file SteamSpy, nhưng 3 game (4563290, 5398150, 5013430) không đủ điều kiện ở snapshot nên bị loại.
+
+---
+
+## 2. Các file liên quan
+
+**Mã nguồn**
+
+| File | Vai trò |
+|---|---|
+| `src/webmining/network/build.py` | Đọc raw SteamSpy, tách thể loại và tag, ghi ba bảng parquet |
+| `src/webmining/network/graphs.py` | Dựng đồ thị đồng xuất hiện, tính Jaccard và lift, áp dụng ngưỡng cắt |
+| `src/webmining/network/metrics.py` | Chỉ số trung tâm: bậc, strength, betweenness, PageRank |
+| `src/webmining/network/communities.py` | Louvain qua nhiều seed, chọn phân hoạch tốt nhất, đo độ ổn định NMI |
+| `src/webmining/network/outcomes.py` | Nhãn thành công, Wilson, gán cụm, tỷ lệ success theo cụm, chi bình phương |
+| `src/webmining/network/robustness.py` | So sánh phân hoạch giữa các biến thể (NMI, khớp cụm theo Jaccard) |
+| `src/webmining/sensitivity/permutation.py` | Kiểm định hoán vị cho độ chênh tỷ lệ giữa các cụm |
+| `scripts/network/extract_network_data.py` | Chạy bước trích xuất |
+| `scripts/network/analyze_network.py` | Chạy toàn bộ phân tích và ghi báo cáo, biểu đồ |
+| `tests/network/test_network.py`, `test_outcomes.py` | Kiểm thử đồ thị, cụm, nhãn, gán cụm, độ bền |
+
+**Cấu hình**: mục `network` và `analysis.success` trong `configs/default.yaml`.
+
+**Dữ liệu trung gian** (`data/processed/network/`)
+
+| File | Nội dung |
+|---|---|
+| `games.parquet` | 139.486 dòng: app_id, tên, nhà phát triển, nhà phát hành, giá, số review, số thể loại, số tag |
+| `game_genre.parquet` | 331.674 cặp (game, thể loại) |
+| `game_tag.parquet` | 1.176.167 cặp (game, tag, số vote) |
+| `game_labels.parquet` | Nhãn success / failure / middle / unlabelled của từng game |
+| `metrics_<loại>_<biến thể>.csv` | Chỉ số từng mục, xếp theo strength |
+| `communities_<loại>_<biến thể>.csv` | Bảng cụm: số thứ tự, kích thước, mục đại diện |
+| `outcomes_<loại>_<biến thể>.csv` | Tỷ lệ success theo cụm, cách gán mỗi game vào một cụm |
+| `outcomes_any_<loại>_<biến thể>.csv` | Như trên, cách gán game vào mọi cụm có tag của nó |
+
+**Báo cáo** (`report/network/`): `ket_qua.md` (tự sinh), `nhan_xet.md` và `do_ben_va_thanh_cong.md` (viết tay), và các hình trong `figures/`.
+
+---
+
+## 3. Quy trình thực hiện
+
+### 3.1 Trích xuất (`extract_network_data.py`)
+
+1. Lấy danh sách game đủ điều kiện từ `app_store`.
+2. Với mỗi game, đọc file SteamSpy:
+   - Tách chuỗi `genre` theo dấu phẩy, bỏ khoảng trắng và phần trùng, giữ thứ tự.
+   - Với mỗi tag, bỏ khoảng trắng thừa ở hai đầu. Không đổi chữ hoa, chữ thường.
+3. Ghi ba bảng parquet. **Không cắt** tag hay thể loại ở bước này.
+
+**Kết quả:** 139.486 game, 331.674 cặp thể loại, 1.176.167 cặp tag. Có 473 tag khác nhau. khoảng 59% game có ít nhất một tag; 57.665 game không có tag. 22.133 game không có thể loại.
+
+### 3.2 Dựng đồ thị đồng xuất hiện (`graphs.py`)
+
+Mỗi mục (thể loại hoặc tag) là một nút. Hai mục nối với nhau nếu có ít nhất một game chung.
+
+Ký hiệu:
+- $N$: số game của quần thể ($N = 139.486$).
+- $n_a$: số game có mục $a$ (gọi là **support** của $a$).
+- $c_{ab}$: số game có cả $a$ và $b$ (**co-occurrence**).
+
+Ba số đo trên mỗi cạnh:
+
+$$J_{ab} = \frac{c_{ab}}{n_a + n_b - c_{ab}} \qquad \text{(Jaccard)}$$
+
+$$L_{ab} = \frac{c_{ab} \cdot N}{n_a \cdot n_b} \qquad \text{(lift)}$$
+
+Jaccard nằm trong $[0, 1]$ và được dùng làm trọng số chính. Lift trên 1 nghĩa là hai mục đi cùng nhau nhiều hơn ngẫu nhiên.
+
+**Cắt nhiễu.** Hai ngưỡng:
+- Mục chỉ được giữ nếu $n_a \ge k$ (với $k$ là ngưỡng số game, thử $k = 20$ và $50$).
+- Cạnh chỉ được giữ nếu $J_{ab} \ge 0{,}05$.
+- Nút không còn cạnh nào sau khi cắt bị loại.
+
+Lý do cần cắt: mục có support 1 đến 4 có $J$ bằng 1 với các mục cùng game duy nhất, nên đứng đầu bảng strength nhưng không có ý nghĩa.
+
+### 3.3 Chỉ số trung tâm (`metrics.py`)
+
+| Chỉ số | Công thức |
+|---|---|
+| Bậc (degree) | $d_a = \lvert\{b : (a,b) \text{ là cạnh}\}\rvert$ |
+| Strength | $s_a = \sum_{b} J_{ab}$ |
+| Betweenness | $g_a = \sum_{s \ne a \ne t} \frac{\sigma_{st}(a)}{\sigma_{st}}$, chuẩn hóa, với khoảng cách cạnh $d_{ab} = 1 / J_{ab}$ |
+| PageRank | $PR(a) = \frac{1-\alpha}{n} + \alpha \sum_{b \to a} PR(b)\,\frac{J_{ba}}{\sum_c J_{bc}}$, $\alpha = 0{,}85$ |
+
+$\sigma_{st}$ là số đường ngắn nhất từ $s$ đến $t$, $\sigma_{st}(a)$ là số đường đó đi qua $a$. Với betweenness, cạnh có $J$ cao được coi là gần nhau.
+
+### 3.4 Nhãn thành công (`outcomes.py`)
+
+Chỉ game có ít nhất 30 review được gán nhãn.
+
+- **Thứ hạng độ phổ biến** $r_g$: phần trăm của tổng review $T_g$ trong các game có nhãn cùng năm phát hành.
+- **Cận dưới Wilson 95%** của tỷ lệ positive $\hat p = P_g / T_g$, với $z = 1{,}96$:
+
+$$W_g = \frac{\hat p + \frac{z^2}{2T_g} - z\sqrt{\frac{\hat p(1-\hat p)}{T_g} + \frac{z^2}{4T_g^2}}}{1 + \frac{z^2}{T_g}}$$
+
+Quy tắc gán nhãn:
+
+| Nhãn | Điều kiện |
+|---|---|
+| success | $r_g \ge 0{,}75$ và $W_g \ge 0{,}80$ |
+| failure | $r_g \le 0{,}25$ hoặc $\hat p < 0{,}50$ |
+| middle | có nhãn nhưng không thuộc hai nhóm trên |
+| unlabelled | dưới 30 review |
+
+**Ghi chú về xung đột.** Điều kiện success và failure không thể cùng đúng: $r_g \le 0{,}25$ loại trừ $r_g \ge 0{,}75$, và $W_g \le \hat p < 0{,}50$ loại trừ $W_g \ge 0{,}80$. Vì vậy quy tắc ưu tiên khi xung đột không bao giờ thay đổi nhãn nào. Điều này được kiểm chứng trên dữ liệu thật trong kiểm tra độ nhạy.
+
+**Kết quả nhãn** (quần thể mặc định): 29.148 game có nhãn, gồm 4.889 success, 8.056 failure và 16.203 middle.
+
+### 3.5 Phát hiện cộng đồng (`communities.py`)
+
+Dùng thuật toán Louvain với trọng số Jaccard, độ phân giải $\gamma = 1{,}0$, chạy 10 seed.
+
+Modularity của một phân hoạch:
+
+$$Q = \frac{1}{2m}\sum_{ij}\left[w_{ij} - \gamma\frac{k_i k_j}{2m}\right]\delta(c_i, c_j)$$
+
+với $w_{ij}$ là trọng số cạnh (Jaccard), $k_i$ là strength của nút $i$, $m$ là tổng trọng số cạnh. Phân hoạch có $Q$ cao nhất trong 10 seed được chọn làm kết quả.
+
+**Độ ổn định.** Với mỗi cặp seed, đo NMI (Normalized Mutual Information) trên các nút chung:
+
+$$\text{NMI}(X, Y) = \frac{2\,I(X;Y)}{H(X) + H(Y)}$$
+
+Độ ổn định là trung bình NMI của mọi cặp. NMI gần 1 nghĩa là các seed cho cùng một nhóm.
+
+### 3.6 Gán game vào cụm và tỷ lệ success (`outcomes.py`)
+
+Hai cách gán:
+- **Dominant (cách chính):** mỗi game vào cụm chứa nhiều tag nhất của nó. Hòa thì chọn cụm có số thứ tự nhỏ hơn. Game không có tag nào trong đồ thị không được gán.
+- **Any (cách so sánh):** game thuộc mọi cụm có ít nhất một tag của nó. Một game có thể đếm ở nhiều cụm.
+
+Tỷ lệ success của cụm $k$ và của toàn bộ:
+
+$$p_k = \frac{S_k}{G_k}, \qquad p_0 = \frac{\sum_k S_k}{\sum_k G_k}$$
+
+với $S_k$ là số game success, $G_k$ là số game có nhãn (success, failure, middle) trong cụm $k$. Khoảng tin cậy của $p_k$ là Wilson 95%.
+
+**Kiểm định chi bình phương.** Dùng bảng $2 \times K$ (success, không success) trên các cụm có ít nhất 100 game có nhãn. Kiểm định giả thuyết: tỷ lệ success giống nhau giữa các cụm.
+
+### 3.7 Kiểm định hoán vị (`permutation.py`)
+
+Chênh lệch quan sát:
+
+$$T_{obs} = \max_k p_k - \min_k p_k \qquad (G_k \ge 100)$$
+
+Phân phối nền: xáo nhãn success trong cùng năm phát hành (giữ số game mỗi năm), tính lại $T$ trên nhãn đã xáo. Lặp $B = 300$ lần.
+
+$$p = \frac{\#\{T_{perm} \ge T_{obs}\} + 1}{B + 1}$$
+
+Kiểm định này trả lời: chênh lệch giữa các cụm có vượt mức ngẫu nhiên không, khi giữ nguyên cấu trúc năm phát hành.
+
+### 3.8 So sánh phân hoạch giữa các biến thể (`robustness.py`)
+
+- NMI trên các nút chung của hai đồ thị.
+- Khớp cụm: với mỗi cụm $A_i$, tìm cụm $B_j$ có Jaccard tập lớn nhất:
+
+$$J(A_i, B_j) = \frac{|A_i \cap B_j|}{|A_i \cup B_j|}$$
+
+Jaccard gần 1 nghĩa là cụm còn nguyên khi đổi ngưỡng.
+
+---
+
+## 4. Kết quả
+
+### 4.1 Đồ thị và cụm
+
+| Đồ thị | Nút | Cạnh | Cụm | Modularity $Q$ | NMI giữa seed |
+|---|---|---|---|---|---|
+| Thể loại, không cắt | 34 | 371 | 4 | 0,414 | 1,00 |
+| Thể loại, ngưỡng 20 | 20 | 44 | 5 | 0,462 | 1,00 |
+| Tag, không cắt | 473 | 79.710 | 7 | 0,209 | 0,64 |
+| Tag, ngưỡng 20 | 371 | 3.370 | 24 | 0,457 | 0,90 |
+| Tag, ngưỡng 50 | 359 | 3.350 | 24 | 0,453 | 0,86 |
+
+**Độ bền theo ngưỡng.** NMI giữa tag ngưỡng 20 và 50 trên các nút chung là 0,958. Bảy cụm lớn nhất ở ngưỡng 20 vẫn khớp với ngưỡng 50 với Jaccard từ 0,86 đến 1,00.
+
+**Các cụm thể loại (ngưỡng 20).** Nhóm lõi (Indie, Casual, Action, Adventure, Simulation, RPG, Strategy, Early Access); nhóm công cụ (Utilities, Education, Game Development), biến mất ở ngưỡng 50 vì support dưới 50; nhóm nội dung (Violent, Gore, Nudity, Sexual Content); nhóm free-to-play và MMO; nhóm thể thao và đua xe.
+
+### 4.2 Trung tâm
+
+Top thể loại theo strength (ngưỡng 20): Indie đứng đầu, sau đó là Adventure, Casual, Action, Simulation. Simulation có betweenness cao nhất trong toàn mạng thể loại ở ngưỡng 20 (0,082), trên Indie (0,064), nên đóng vai trò cầu nối giữa các cụm.
+
+### 4.3 Tỷ lệ success theo cụm
+
+Tỷ lệ nền $p_0 = 0{,}176$ (cách dominant, ngưỡng 20 game).
+
+| Cụm tag | Đại diện | Game có nhãn | $p_k$ |
+|---|---|---|---|
+| 1 | Singleplayer, Indie, Casual, Action | 12.193 | 0,168 |
+| 2 | Strategy, Tactical, Turn-Based | 1.944 | 0,172 |
+| 3 | RPG, Fantasy, Shooter | 1.976 | 0,201 |
+| 4 | Multiplayer, Co-op, PvP | 803 | 0,193 |
+| 5 | Simulation, Early Access, Open World | 1.725 | 0,192 |
+| 6 | 3D, Atmospheric, Exploration | 2.531 | 0,199 |
+| 7 | Story Rich, Anime, Visual Novel | 1.577 | 0,153 |
+
+- Chi bình phương: $p \approx 7 \cdot 10^{-6}$.
+- Kiểm định hoán vị (quần thể mặc định): $T_{obs} = 0{,}048$, $p = 0{,}013$.
+- Cách "any": cụm 7 tăng lên 0,206. Thứ hạng cụm phụ thuộc cách gán, nên cách dominant được giữ làm chính.
+
+---
+
+## 5. Kiểm tra độ nhạy
+
+Định nghĩa nhãn được chọn bằng một số quy ước. Đã chạy lại kết luận với 12 biến thể: 2 quần thể xếp hạng (chỉ game có nhãn, hoặc mọi game đủ điều kiện) × 2 thứ tự ưu tiên × 3 ngưỡng Wilson (0,75; 0,80; 0,85). Chi tiết ở [report/sensitivity/ket_qua.md](../report/sensitivity/ket_qua.md).
+
+- Khác biệt giữa các cụm có ý nghĩa ($p < 0{,}05$) ở **10/12** biến thể. Hai biến thể không đạt đều dùng ngưỡng Wilson 0,85 với quần thể có nhãn ($p = 0{,}179$).
+- Quần thể "mọi game đủ điều kiện": tỷ lệ nền tăng từ 0,17 lên 0,38. Cụm thấp nhất đổi từ cụm 7 sang cụm 5. Kết luận cụ thể về cụm nào thấp nhất phụ thuộc quần thể.
+- Thứ tự ưu tiên khi xung đột không đổi nhãn nào (xem mục 3.4).
+
+---
+
+## 6. Hạn chế
+
+- **Tương quan, không phải nhân quả.** Cụm có tỷ lệ success cao không có nghĩa là gắn tag đó làm game thành công.
+- **Tag thiếu.** 41% game không có tag, nên kết quả tag chỉ phản ánh nhóm game có tag.
+- **Thể loại và tag do người phát hành và cộng đồng gắn**, có thể không nhất quán.
+- **Cách gán cụm** ảnh hưởng thứ hạng cụm. Chưa có kiểm định nào chọn giữa dominant và any; chọn dominant là quyết định phương pháp, có lý do (mỗi game được đếm một lần).
+- **Thiên lệch sống sót.** Chỉ có game còn trên Steam tại thời điểm thu thập.
+- **Chưa dựng đồ thị hai phía game–thể loại** như một đối tượng riêng. Thông tin đó nằm trong `game_genre.parquet`, và support của thể loại chính là bậc của nó trong đồ thị hai phía.
+
+---
+
+## 7. Cách chạy lại
+
+```bash
+uv run python scripts/network/extract_network_data.py   # bước 1: trích xuất
+uv run python scripts/network/analyze_network.py        # bước 2: phân tích và báo cáo
+uv run pytest tests/network -q                          # kiểm thử
+```
+
+Các tham số nằm trong `configs/default.yaml`:
+
+| Khóa | Giá trị | Ý nghĩa |
 |---|---|---|
-| Trích xuất | Đọc raw, ghi ba bảng parquet, không cắt tag | xong |
-| Dựng đồ thị | Đồng xuất hiện thể loại và tag, có jaccard, lift, số game chung | xong |
-| Chỉ số | Degree, strength, betweenness, PageRank | xong |
-| Cộng đồng | Louvain qua 10 seed, chọn modularity cao nhất, đo NMI | xong |
-| Cắt nhiễu | Ngưỡng số game tối thiểu cho mục, ngưỡng jaccard cho cạnh | xong, đã chốt |
-| Báo cáo | Bảng, cộng đồng, hai biểu đồ | xong |
-| Kiểm thử | 9 test trên dữ liệu nhỏ có kết quả tính tay | xong, đạt |
-
-Đồ thị hai phía game–thể loại chưa được dựng thành đồ thị riêng. Thông tin đó nằm trong `game_genre.parquet`, và support của mỗi thể loại chính là bậc của nó trong đồ thị hai phía.
-
-## 3. File đã tạo hoặc sửa
-
-**Mã nguồn:**
-- `src/webmining/network/__init__.py`: gói mới.
-- `src/webmining/network/build.py`: trích xuất từ raw SteamSpy ra parquet.
-- `src/webmining/network/graphs.py`: dựng đồ thị đồng xuất hiện, có tham số cắt `CutParams`.
-- `src/webmining/network/metrics.py`: chỉ số trung tâm cho từng node.
-- `src/webmining/network/communities.py`: Louvain nhiều seed, modularity, NMI.
-- `scripts/network/extract_network_data.py`: chạy bước trích xuất.
-- `scripts/network/analyze_network.py`: chạy phân tích, ghi báo cáo và biểu đồ.
-- `tests/network/test_network.py`, `tests/network/test_outcomes.py`: các test hướng 1.
-
-**Cấu hình và tài liệu:**
-- `configs/default.yaml`: thêm mục `network`.
-- `README.md`: thêm thứ tự chạy và bảng cấu trúc đầu ra.
-- `pyproject.toml`: thêm `networkx>=3.7`.
-- `notebooks/I_NETWORK.md`: file này.
-
-**Đầu ra dẫn xuất (có thể tạo lại từ raw):**
-- `data/processed/network/games.parquet`, `game_genre.parquet`, `game_tag.parquet`.
-- `data/processed/network/metrics_<loại>_<biến thể>.csv` và `communities_<loại>_<biến thể>.csv`, với loại là `genre` hoặc `tag`, biến thể là `khong_cat`, `nguong_20` hoặc `nguong_50`.
-
-**Báo cáo:**
-- `report/ket_qua.md`.
-- `report/network/figures/heatmap_the_loai.png`: ma trận jaccard giữa các thể loại, một tông xanh, sắp theo số game.
-- `report/network/figures/mang_the_loai_nguong_20.png`: mạng thể loại ở ngưỡng 20 game, màu theo cộng đồng, ghi tên trực tiếp. Mỗi thành phần liên thông được vẽ riêng rồi xếp thành lưới, để tránh nhãn chồng nhau.
-
-## 4. Phương pháp
-
-- **Cạnh:** hai mục nối với nhau nếu có ít nhất một game chung. Jaccard = số game chung / số game có một trong hai mục. Lift = số game chung × N / (n_a × n_b).
-- **Trọng số:** jaccard dùng cho Louvain và PageRank. Betweenness dùng khoảng cách 1/jaccard.
-- **Cộng đồng:** Louvain chạy 10 seed. Phân hoạch có modularity cao nhất là kết quả chính. NMI trung bình giữa các lần chạy đo độ ổn định.
-- **Biến thể:** "toàn bộ" không cắt, để thấy nhiễu. "đã cắt" bỏ mục có ít hơn 20 game và cạnh có jaccard dưới 0,05, rồi bỏ nút cô lập.
-
-## 5. Ngưỡng đã chốt
-
-Xác nhận ngày 23/11/2026:
-
-| Tham số | Giá trị | Ghi chú |
-|---|---|---|
-| `network.cut.genre_min_games` | 20 | bạn tự nhập, thay cho đề xuất 100 |
-| `network.cut.tag_min_games` | 20 | bạn tự nhập, thay cho đề xuất 200 |
-| `network.cut.edge_min_jaccard` | 0,05 | giữ nguyên |
-
-Ngưỡng 20 giữ lại nhiều mục hiếm hơn đề xuất ban đầu. Vì vậy đồ thị đã cắt vẫn còn một phần nhiễu, đặc biệt ở tag. Đây là lựa chọn của bạn và đã được ghi lại ở đây.
-
-## 6. Kết quả hiện tại
-
-| Loại | Biến thể | Node | Cạnh | Cộng đồng | Modularity | NMI |
-|---|---|---|---|---|---|---|
-| thể loại | toàn bộ | 34 | 371 | 4 | 0,414 | 1,000 |
-| thể loại | đã cắt | 20 | 44 | 5 | 0,462 | 1,000 |
-| tag | toàn bộ | 473 | 79.710 | 7 | 0,209 | 0,635 |
-| tag | đã cắt | 371 | 3.370 | 24 | 0,457 | 0,899 |
-
-Nhận xét:
-- **Thể loại đã cắt:** 5 cụm.
-  - Cụm lớn: Indie, Casual, Action, Adventure, Simulation, RPG, Strategy, Early Access.
-  - Cụm công cụ: Utilities, Education, Game Development, Design & Illustration.
-  - Cụm nội dung: Violent, Gore, Nudity, Sexual Content.
-  - Cụm nền tảng: Free To Play, Massively Multiplayer.
-  - Cụm thể thao: Sports, Racing.
-- **Thể loại toàn bộ:** bảng strength đứng đầu bởi các mục có 1 đến 4 game ("360 V", "Documentary"). Đây là nhiễu: jaccard bằng 1 với các mục cùng game duy nhất. Bản đã cắt loại bỏ phần này.
-- **Tag đã cắt:** 24 cụm, nhiều cụm nhỏ 2 đến 4 tag (ví dụ "Basketball, Baseball", "Kickstarter, Crowdfunded"). Cụm lớn nhất là "Singleplayer, Indie, Casual, Action, Adventure" với 55 tag. Ổn định 0,899 là khá tốt, nhưng cụm nhỏ có thể chỉ phản ánh vài game.
-- **Tag toàn bộ:** NMI 0,635, cộng đồng không ổn định. Sau khi cắt, NMI tăng lên 0,899 và modularity tăng từ 0,209 lên 0,457.
-
-## 7. Hạn chế và việc còn lại
-
-- Tag có khoảng 41% game không có tag (57.665 game). Kết quả tag chỉ phản ánh nhóm game có tag.
-- Ngưỡng 20 giữ nhiều mục hiếm. Nếu thấy cụm tag quá nhỏ và không ý nghĩa khi đọc báo cáo, có thể tăng ngưỡng để so sánh.
-- Thể loại và tag do Steam và cộng đồng gắn, có thể không nhất quán. Ví dụ "Gore" và "Violent" luôn đi cùng nhau, nhưng đó là cấu trúc của dữ liệu, không phải nhân quả.
-- Dữ liệu chỉ gồm game còn trên Steam tại thời điểm thu thập (thiên lệch sống sót).
-- Mô tả đây là cấu trúc đồng xuất hiện, không phải quan hệ nhân quả.
-- Đồ thị hai phía game–thể loại chưa được dựng riêng (xem mục 2).
-
-## 8. Cập nhật: ba biến thể, độ bền, tỷ lệ thành công theo cụm
-
-Các thay đổi so với mục 5:
-- Cấu hình `network.cut` đổi thành `network.cut_thresholds: [20, 50]`, luôn có thêm biến thể "không cắt". Biến thể chính là `network.main_threshold: 20`.
-- Thêm `network.top_tag_network: 50` cho mạng tag top 50.
-- Nhãn thành công lấy từ mục `analysis.success` trong cấu hình (định nghĩa trong GIOI_THIEU.md, hướng 4). Mã nằm ở `src/webmining/network/outcomes.py`.
-- Đo độ bền bằng NMI giữa các biến thể và khớp cụm theo jaccard: `src/webmining/network/robustness.py`.
-
-Kết quả chính (chi tiết trong [do_ben_va_thanh_cong.md](../report/network/do_ben_va_thanh_cong.md)):
-- Tag: NMI giữa ngưỡng 20 và 50 là 0,958, nên cụm khá bền với ngưỡng. NMI giữa không cắt và ngưỡng 20 chỉ 0,558.
-- Thể loại: cụm phần mềm (Education, Utilities…) mất ở ngưỡng 50 vì các thể loại đó có dưới 50 game.
-- Tỷ lệ success trung bình có nhãn là 0,176 (tag). Các cụm tag nằm trong khoảng 0,15 đến 0,20 tùy cách gán.
-
-Đã chốt (23/11/2026):
-- Cách gán game vào cụm chính: cách A (mỗi game một cụm). Cách B giữ để so sánh.
-- Thứ hạng độ phổ biến: xếp trên game có nhãn trong năm phát hành.
-- Game vừa success vừa failure: tính là failure. Quy tắc này do người viết code đặt, không có trong GIOI_THIEU.md.
-
-Đầu ra mới:
-- `data/processed/network/outcomes_<loại>_<biến thể>.csv` và `outcomes_any_<loại>_<biến thể>.csv`.
-- `data/processed/network/game_labels.parquet`.
-- `report/network/figures/mang_tag_top50.png`, `thanh_cong_theo_cum_tag.png`, `thanh_cong_theo_cum_the_loai.png`, `mang_the_loai_nguong_20.png`.
-
-## 9. Kiểm định và độ nhạy (cập nhật)
-
-- **Kiểm định hoán vị** (`src/webmining/sensitivity/permutation.py`): xáo nhãn trong cùng năm phát hành (300 lần). Với biến thể mặc định, độ chênh tỷ lệ success giữa các cụm tag là 0,048, p hoán vị 0,013.
-- **Độ nhạy với định nghĩa nhãn** (12 biến thể): khác biệt giữa cụm có ý nghĩa ở 10/12. Hai biến thể không đạt đều dùng ngưỡng Wilson 0,85 với quần thể có nhãn. Quần thể xếp hạng "mọi game đủ điều kiện" làm đổi cụm thấp nhất. Chi tiết: [report/sensitivity/ket_qua.md](../report/sensitivity/ket_qua.md).
-- **Cách gán cụm:** giữ "dominant" làm chính; "any" chỉ để so sánh. Kiểm định hoán vị không chọn được giữa hai cách.
-- **Báo cáo bằng số** được kiểm tra bằng `tests/report/test_numbers.py`, với số liệu lấy từ `data/processed/headline.json` và các file tự sinh.
+| `network.louvain_seeds` | 10 | số seed Louvain |
+| `network.louvain_resolution` | 1,0 | độ phân giải $\gamma$ |
+| `network.cut_thresholds` | [20, 50] | ngưỡng support $k$ |
+| `network.edge_min_jaccard` | 0,05 | ngưỡng Jaccard cạnh |
+| `network.main_threshold` | 20 | ngưỡng dùng cho biểu đồ và nhận xét chính |
+| `analysis.success.*` | xem mục 3.4 | định nghĩa nhãn |

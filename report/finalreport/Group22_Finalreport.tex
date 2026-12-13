@@ -1,0 +1,993 @@
+% !TEX program = xelatex
+% Final report - Group 22 - Web Mining (English version)
+% Build (from report/finalreport):  xelatex Group22_Finalreport.tex  (run twice for the table of contents)
+% Font: Arial from the Windows font folder when available; otherwise DejaVu Sans.
+
+\documentclass[10.5pt,a4paper]{article}
+
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{fontspec}
+\usepackage[english]{babel}
+\IfFileExists{/mnt/c/Windows/Fonts/arial.ttf}{%
+  \setmainfont{arial.ttf}[Path=/mnt/c/Windows/Fonts/,BoldFont=arialbd.ttf,ItalicFont=ariali.ttf,BoldItalicFont=arialbi.ttf]%
+}{%
+  \setmainfont{DejaVu Sans}%
+}
+\setmonofont{DejaVu Sans Mono}[Scale=0.85]
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{array}
+\usepackage{xcolor}
+\definecolor{accent}{RGB}{31,78,121}
+\definecolor{lightbg}{RGB}{234,241,248}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=black]{hyperref}
+\usepackage{setspace}
+\setstretch{1.0}
+\usepackage{titlesec}
+\usepackage{needspace}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries\color{accent}}{\thesubsection}{0.6em}{}
+\let\origsection\section
+\renewcommand{\section}{\needspace{14\baselineskip}\origsection}
+\let\origsubsection\subsection
+\renewcommand{\subsection}{\needspace{6\baselineskip}\origsubsection}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Group 22 - Web Mining}
+\fancyhead[R]{\small Analysis of the Steam Market}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+\sloppy
+
+% ---------------------------------------------------------------- Title page
+\begin{titlepage}
+\thispagestyle{empty}
+\noindent{\color{accent}\rule{\textwidth}{8pt}}\par
+\vspace{2.2cm}
+\centering
+{\small\bfseries\color{accent} FINAL REPORT \quad$\cdot$\quad WEB MINING COURSE\par}
+\vspace{0.8cm}
+{\fontsize{24}{30}\selectfont\bfseries Analysis of the Steam Market\\[0.2cm]through Game Metadata and Player Reviews\par}
+\vspace{0.6cm}
+{\color{accent}\rule{0.35\textwidth}{1.2pt}}\par
+\vspace{1.4cm}
+\fcolorbox{accent}{lightbg}{\parbox{0.84\textwidth}{\centering\vspace{0.5cm}
+{\large\bfseries Group 22}\par
+\vspace{0.35cm}
+\begin{tabular}{@{}l@{}}
+Nguyễn Khắc Việt Anh \quad (20235471)\\
+Phạm Quốc Thái \quad (20235558)\\
+Trần Quốc Tuấn \quad (20235569)
+\end{tabular}
+\vspace{0.5cm}}}\par
+\vspace{1.2cm}
+{\small\bfseries\color{accent} Source code and reproduction instructions\par}
+\vspace{0.2cm}
+\href{https://github.com/nkvietanh/webmining-steam}{\texttt{github.com/nkvietanh/webmining-steam}}
+\vfill
+{\normalsize\today\par}
+\vspace{0.6cm}
+\noindent{\color{accent}\rule{\textwidth}{8pt}}
+\end{titlepage}
+
+\setcounter{tocdepth}{1}
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------- Abstract
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+
+This report mines public data from the Steam platform to answer one question: what distinguishes successful games from unsuccessful ones, and can that outcome be predicted from information available at launch? The data covers 139,486 games released up to 21 November 2026, together with 967,026 stored reviews (at most the 200 most recent reviews per game).
+
+A game is labelled when it has at least 30 reviews. Among the 29,148 labelled games, 4,889 are successful and 8,056 are unsuccessful; the rest fall into an intermediate group. Labels are based on relative popularity within the same release year and on the share of positive reviews.
+
+The five analysis directions lead to five main conclusions:
+\begin{enumerate}
+\item \textbf{Genres and tags} form clusters with a clear structure. Success rates differ between clusters in a statistically significant way ($p \approx 7\cdot10^{-6}$), but the differences are small, from 0.153 to 0.201 against a baseline of 0.176.
+\item \textbf{Review text} shows that successful reviews contain more praise and content-related words, while unsuccessful reviews complain more about technical issues. The VADER sentiment lexicon reaches an AUC of only about 0.77; a model learned from the data reaches an AUC of 0.947.
+\item \textbf{Player behaviour:} after matching on release year and popularity, successful reviews are shorter and receive fewer helpful votes. Playtime shows no reliable difference.
+\item \textbf{Machine learning} predicts the label from launch-time information with an AUC of about 0.72 on a time-based test set. Price is the most important feature.
+\item \textbf{Publisher history} is the team's proposal. Adding this feature raises the AUC from 0.722 to 0.781 on the test set, and a placebo check shows no gain.
+\end{enumerate}
+
+The results have limits: they show correlation rather than causation, they depend on the label definition, and the signal from Direction 5 applies only to the 34\% of games that have a publisher history.
+
+% ---------------------------------------------------------------- 1
+\section{Introduction}
+
+\subsection{Background and objectives}
+
+Steam is the largest digital distribution platform for PC games, with hundreds of thousands of applications and millions of reviews. Developers and publishers want to know which factors go with success, and players want to know what the community's reviews reveal. Public data makes it possible to answer these questions with quantitative methods.
+
+The objective of the project is to build a complete web-mining pipeline: collect the data, define the labels, analyse the data from several angles, and evaluate the results in a controlled way.
+
+\subsection{Research questions}
+
+The project answers five questions, one for each direction:
+\begin{enumerate}
+\item How do genres and tags co-occur? Do natural clusters appear, and do success rates differ between them?
+\item How do reviews of successful and unsuccessful games differ in content and sentiment?
+\item How do the behaviours of review writers (playtime, length, helpful votes) differ between the two groups?
+\item Can the success label be predicted from information available at launch, and which features matter?
+\item Does the publisher's history improve prediction?
+\end{enumerate}
+
+\subsection{Scope and contributions}
+
+The project focuses on games released on Steam up to the date of the data snapshot. All analyses share one label definition, one dataset and one sensitivity-check framework, so that the results of the directions can be compared.
+
+The main contributions are: (i) a dataset collected from two sources with state tracking and retries; (ii) a label definition checked for sensitivity across 12 variants; (iii) control of information leakage with automated tests; (iv) a publisher-history proposal with a placebo and robustness checks.
+
+% ---------------------------------------------------------------- 2
+\section{Data}
+
+\subsection{Data sources}
+
+The data comes from two public sources:
+\begin{itemize}
+\item \textbf{Steam Web API.} It provides the application list (\texttt{IStoreService/GetAppList}), store information in batches of 50 applications (\texttt{IStoreBrowseService/GetItems}), and user reviews through cursor paging (\texttt{IUserReviewsService/GetAppReviews}). An API key is required.
+\item \textbf{SteamSpy.} The \texttt{appdetails} page provides genres, tags with vote counts, price, and estimates of player numbers and playtime.
+\end{itemize}
+
+The two sources complement each other. Steam provides the official platform, release-date and review information; SteamSpy provides the complete genre and tag lists, which are not part of the store response.
+
+\subsection{Sampling frame and snapshot date}
+
+The sampling frame contains every application in the Steam list. A game is eligible if it is a game (not software or a tool), has been released successfully, is not in a coming-soon state, and its release date is not after the snapshot date of 21 November 2026. There are 139,489 SteamSpy files; after applying the eligibility rules, 139,486 games remain.
+
+The snapshot date is fixed in the configuration (\texttt{sampling.snapshot\_date}), so that all analyses use the same state.
+
+\subsection{Collection pipeline}
+
+Collection runs in four ordered stages: the sampling frame, store information, reviews, and SteamSpy. The state of each application at each stage is stored in an SQLite database (\texttt{data/state.sqlite}) with the tables \texttt{frame}, \texttt{task}, \texttt{app\_store}, \texttt{review\_progress} and \texttt{meta}. The pipeline can therefore be stopped and resumed without downloading data again.
+
+Each API call is retried up to three times, with a 60-second wait between attempts. Errors are recorded in the \texttt{task} table.
+
+During collection the team met and fixed several problems:
+\begin{itemize}
+\item \textbf{Early stop in paging.} The initial stop condition skipped the last page. It was fixed and checked on a sample.
+\item \textbf{Parsing genres and tags.} The SteamSpy fields have an inconsistent format; a dedicated parser was written and tested.
+\item \textbf{Store API blocked for some queries.} The pipeline switched to batched \texttt{GetItems} calls.
+\item \textbf{Unreliable language field.} The API's \texttt{language} label is unstable, so language detection uses langdetect with a fixed seed.
+\end{itemize}
+
+The API key is stored in \texttt{.env} and is not committed to the repository.
+
+\subsection{Summary statistics}
+
+\begin{table}[H]
+\centering
+\caption{Summary statistics of the data}
+\begin{tabular}{lr}
+\toprule
+Measure & Value \\
+\midrule
+Eligible games & 139,486 \\
+Pairs (game, genre) & 331,674 \\
+Pairs (game, tag) & 1,176,167 \\
+Distinct tags & 473 \\
+Games without tags & 57,665 (41\%) \\
+Games without genres & 22,133 \\
+Review pages downloaded & 193,120 \\
+Reviews stored & 967,026 \\
+Labelled games (at least 30 reviews) & 29,148 \\
+Games labelled success & 4,889 \\
+Games labelled failure & 8,056 \\
+Games labelled middle & 16,203 \\
+Games not labelled & 110,338 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Raw data samples}
+
+To illustrate the raw data, the tables below use one real record of Counter-Strike 2 (application ID 730) from each source. Each table lists only the fields used in the analysis. The full records are in \texttt{report/data/}.
+
+\begin{table}[H]
+\centering
+\caption{Steam Store (\texttt{IStoreBrowseService/GetItems})}
+\begin{tabular}{p{5.6cm}p{4.2cm}p{5.2cm}}
+\toprule
+Field & Sample value & Meaning \\
+\midrule
+\texttt{appid} & 730 & Application ID, the key that joins the other sources \\
+\texttt{name} & Counter-Strike 2 & Game name on Steam \\
+\texttt{type} & 0 & Application type; 0 is a game \\
+\texttt{success} & 1 & Steam returned the metadata successfully \\
+\texttt{release.steam\_release\_date} & 1345568400 & Release date, Unix time (21 August 2012) \\
+\texttt{platforms} & windows, steamos\_linux: true; mac: absent & Supported platforms, used to build the Mac and Linux flags \\
+\texttt{basic\_info.developers}, \texttt{basic\_info.publishers} & Valve & Developer and publisher, used for grouping \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{SteamSpy (\texttt{appdetails})}
+\begin{tabular}{p{5.6cm}p{4.2cm}p{5.2cm}}
+\toprule
+Field & Sample value & Meaning \\
+\midrule
+\texttt{appid} & 730 & Application ID \\
+\texttt{name} & Counter-Strike: Global Offensive & Name in SteamSpy, an old name; differs from the Steam Store name \\
+\texttt{developer}, \texttt{publisher} & Valve, Valve & Developer and publisher \\
+\texttt{positive}, \texttt{negative} & 7642084, 1173003 & Positive and negative reviews according to SteamSpy; they make up the total in the label \\
+\texttt{owners} & about 100 to 200 million & Estimated number of owners as a range; not used as a feature \\
+\texttt{price} & 0 & Current price in US cents; 0 means free \\
+\texttt{discount} & 0 & Discount percentage at snapshot time \\
+\texttt{genre} & Action, Free To Play & Genre list, separated by commas \\
+\texttt{median\_forever} & 0 & Median playtime in minutes; almost always 0, so not used \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Reviews (\texttt{IUserReviewsService/GetAppReviews})}
+\begin{tabular}{p{5.6cm}p{4.2cm}p{5.2cm}}
+\toprule
+Field & Sample value & Meaning \\
+\midrule
+\texttt{recommendationid} & 237163238 & Review ID, used for de-duplication \\
+\texttt{voted\_up} & true & The writer recommends the game \\
+\texttt{votes\_up} & 276 & Number of users who found the review helpful \\
+\texttt{author.num\_reviews} & 1 & Number of reviews the writer has posted \\
+\texttt{author.playtime\_at\_review} & 50378 & Playtime when the review was written, in minutes \\
+\texttt{timestamp\_created} & 1791410039 & Time the review was written, Unix time (7 October 2026) \\
+\texttt{review} & the game is fun but the anti cheat software is terrible & Review text: 55 characters, not truncated \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+These tables show two points from Section 2.6. First, fields such as \texttt{owners} and \texttt{median\_forever} describe information from after launch or are not usable. Second, the playtime in a review is the playtime at the moment of writing, not the total playtime to date. Also, game names differ between Steam Store and SteamSpy, so the project keys the data by application ID, not by name.
+
+\subsection{Fields and availability at launch}
+
+Each variable is classified by when it becomes available: at launch, or only afterwards. This classification determines which variables may be used for prediction in Directions 4 and 5.
+
+\begin{table}[H]
+\centering
+\caption{Variables classified by availability}
+\begin{tabular}{p{2.8cm}p{7cm}p{4.6cm}}
+\toprule
+Group & Variables & Availability \\
+\midrule
+Metadata & release year, price, genres, publisher, platforms & At launch (price is the current price at snapshot time) \\
+Structure & number of genres, number of tags & Tags accumulate over time \\
+SteamSpy statistics & number of owners, concurrent players, playtime & After launch \\
+Reviews & word count, votes, playtime when written, number of reviews by the writer & After launch \\
+Labels & total reviews, positive share, percentile, lower Wilson bound & After launch (used to build the label) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Data limitations}
+
+\begin{itemize}
+\item \textbf{Price is the current price} at snapshot time, not the launch price.
+\item \textbf{Only the 200 most recent reviews} per game are stored, so older games may have lost reviews.
+\item \textbf{Survivorship bias:} only games still on Steam at snapshot time are included.
+\item \textbf{Tags are user-voted} and accumulate over time, so their coverage is uneven across games.
+\item \textbf{41\% of games have no tags}, and 22,133 games have no genre.
+\end{itemize}
+
+% ---------------------------------------------------------------- 3
+\section{Label definition}
+
+\subsection{Labelling rules}
+
+A label is assigned to games with at least 30 reviews. Two quantities are computed:
+\begin{itemize}
+\item \textbf{Popularity rank} $r_g$: the percentile of the game's total review count among labelled games released in the same year.
+\item \textbf{Lower 95\% Wilson bound} $W_g$ of the positive-review share $\hat p_g$, where $T_g$ is the total number of reviews:
+\end{itemize}
+
+\begin{equation*}
+W_g = \frac{\hat p_g + \dfrac{z^2}{2T_g} - z\sqrt{\dfrac{\hat p_g(1-\hat p_g)}{T_g} + \dfrac{z^2}{4T_g^2}}}{1 + \dfrac{z^2}{T_g}}, \qquad z = 1.96
+\end{equation*}
+
+\begin{table}[H]
+\centering
+\caption{Labelling rules}
+\begin{tabular}{ll}
+\toprule
+Label & Condition \\
+\midrule
+success & $r_g \ge 0.75$ and $W_g \ge 0.80$ \\
+failure & $r_g \le 0.25$ or $\hat p_g < 0.50$ \\
+middle & labelled but in neither group above \\
+unlabelled & fewer than 30 reviews \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The success and failure conditions cannot both hold: $r_g \le 0.25$ excludes $r_g \ge 0.75$, and $W_g \le \hat p_g < 0.50$ excludes $W_g \ge 0.80$. Therefore the priority rule for conflicts never changes a label. This is checked by an automated test.
+
+\subsection{Label distribution}
+
+The number of labelled games grows with the release year, because newer games have fewer reviews and many older games already have at least 30. The success share fluctuates between about 0.33 and 0.40 from 2014 onward.
+
+\subsection{Sensitivity check}
+
+The label definition rests on several choices. Each conclusion is therefore re-run with 12 variants: 2 ranking populations (only labelled games, or all eligible games) $\times$ 2 priority orders $\times$ 3 Wilson thresholds (0.75, 0.80, 0.85). Detailed results are in \texttt{report/sensitivity/}.
+
+The conclusions of Directions 2 and 3 hold across all checked variants. The conclusion of Direction 1 about which cluster has the lowest rate depends on the population (see Section~\ref{sec:d1-sens}).
+
+% ---------------------------------------------------------------- 4
+\section{General methodology}
+
+\subsection{Temporal split}
+
+Every predictive model and every comparison that involves time uses the same split: the training set holds games released before 2022, and the test set holds games from 2022 onward. The cut-off year was chosen so that the test share is close to 50\% and both labels have enough examples in each set.
+
+The test set is never used to choose hyperparameters or models. Hyperparameters are chosen by cross-validation on the training set.
+
+\subsection{Leakage and variable exclusion}
+
+A variable is excluded if it (a) forms part of the label, or (b) accumulates after launch and reflects the outcome. The excluded variables are: total reviews, positive share, percentile, lower Wilson bound, number of owners, concurrent players, SteamSpy playtime, accumulated tag count, and all statistics derived from reviews.
+
+The list is stored in the code (\texttt{LEAKAGE\_COLUMNS}), and a test confirms that no feature contains a column from this list. The variable \texttt{n\_tags} was first kept on a conditional basis; after its cross-validation and test results diverged, the team removed it entirely from the machine-learning model (Section~\ref{sec:h4-features}).
+
+\subsection{Reproducibility and checks on reported numbers}
+
+\begin{itemize}
+\item All random operations use seed 42, or the seed set in the configuration.
+\item Parameters are stored in \texttt{configs/default.yaml}.
+\item Each result is written to a CSV or JSON file in \texttt{data/processed/}. Generated reports are built from these files.
+\item Numbers typed by hand in the report are checked automatically: each one must match a value in an output file, up to rounding.
+\item The code has unit tests (\texttt{tests/}) and passes the linter (\texttt{ruff}).
+\end{itemize}
+
+% ---------------------------------------------------------------- 5
+\section{Direction 1: genre and tag network}
+
+\subsection{Data and graph construction}
+
+Genres and tags from SteamSpy are split, keep their order, have surrounding spaces removed, and keep their capitalisation. There are 331,674 (game, genre) pairs and 1,176,167 (game, tag) pairs, with 473 distinct tags.
+
+Each item (a genre or a tag) is a node. Two items are linked if they appear together in at least one game. With $N = 139{,}486$, $n_a$ the number of games containing item $a$, and $c_{ab}$ the number of games containing both $a$ and $b$:
+\begin{equation*}
+J_{ab} = \frac{c_{ab}}{n_a + n_b - c_{ab}}, \qquad L_{ab} = \frac{c_{ab}\cdot N}{n_a\cdot n_b}
+\end{equation*}
+
+$J_{ab}$ (Jaccard) is the edge weight. A lift $L_{ab}$ above 1 means that the two items co-occur more often than chance.
+
+To reduce noise, only items with $n_a \ge k$ are kept, for $k \in \{20, 50\}$, and only edges with $J_{ab} \ge 0.05$. Items with support 1 to 4 have $J$ equal to 1 with the other items of the same single game, so they rank at the top of the list but carry no meaning.
+
+\subsection{Centrality and communities}
+
+Four centrality measures are computed: degree, strength $s_a = \sum_b J_{ab}$, betweenness with edge distance $1/J_{ab}$, and PageRank with damping factor $\alpha = 0.85$.
+
+Communities are found with the Louvain algorithm using Jaccard weights, resolution $\gamma = 1.0$, and 10 seeds. The partition with the highest modularity $Q$ is kept. Stability is measured with the mean NMI between pairs of seeds.
+
+\begin{table}[H]
+\centering
+\caption{Graphs and clusters}
+\begin{tabular}{lrrrrr}
+\toprule
+Graph & Nodes & Edges & Clusters & $Q$ & NMI between seeds \\
+\midrule
+Genres, no cut & 34 & 371 & 4 & 0.414 & 1.00 \\
+Genres, threshold 20 & 20 & 44 & 5 & 0.462 & 1.00 \\
+Tags, no cut & 473 & 79,710 & 7 & 0.209 & 0.64 \\
+Tags, threshold 20 & 371 & 3,370 & 24 & 0.457 & 0.90 \\
+Tags, threshold 50 & 359 & 3,350 & 24 & 0.453 & 0.86 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The genre graph is very small and its clusters are stable (NMI 1.00). The uncut tag graph has many noisy edges, so its clusters are less stable (NMI 0.64). With a threshold of 20 the stability rises to 0.90.
+
+Stability across thresholds: the NMI between the tag graphs at thresholds 20 and 50, on shared nodes, is 0.958, and the seven largest clusters at threshold 20 match clusters at threshold 50 with Jaccard between 0.86 and 1.00.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{../network/figures/mang_the_loai_nguong_20.png}
+\caption{Co-occurrence network of genres, threshold 20 games. Edge width corresponds to the Jaccard index.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{../network/figures/mang_tag_top50.png}
+\caption{Network of the top 50 tags by strength, threshold 20 games.}
+\end{figure}
+
+At threshold 20 the genre clusters are: a core group (Indie, Casual, Action, Adventure, Simulation, RPG, Strategy, Early Access); a utilities group (Utilities, Education, Game Development), which exists only at threshold 20 because its support falls below 50; a content group (Violent, Gore, Nudity, Sexual Content); a free-to-play and massively multiplayer group; and a sports and racing group.
+
+\subsection{Centre of the network}
+
+At threshold 20, Indie has the highest strength in the genre network, followed by Adventure, Casual, Action and Simulation. Simulation has the highest betweenness in the whole genre network (0.082), above Indie (0.064), so it acts as a bridge between clusters.
+
+\subsection{Success rate by cluster}
+\label{sec:d1-sens}
+
+Each game is assigned to the cluster that contains most of its tags (dominant assignment, threshold 20). The baseline rate is $p_0 = 0.176$.
+
+\begin{table}[H]
+\centering
+\caption{Success rate by tag cluster (threshold 20, dominant assignment)}
+\begin{tabular}{rp{6.5cm}rr}
+\toprule
+Cluster & Representative tags & Labelled games & Success rate \\
+\midrule
+1 & Singleplayer, Indie, Casual, Action & 12,193 & 0.168 \\
+2 & Strategy, Tactical, Turn-Based & 1,944 & 0.172 \\
+3 & RPG, Fantasy, Shooter & 1,976 & 0.201 \\
+4 & Multiplayer, Co-op, PvP & 803 & 0.193 \\
+5 & Simulation, Early Access, Open World & 1,725 & 0.192 \\
+6 & 3D, Atmospheric, Exploration & 2,531 & 0.199 \\
+7 & Story Rich, Anime, Visual Novel & 1,577 & 0.153 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A chi-squared test on the clusters with at least 100 labelled games gives $p \approx 7\cdot10^{-6}$: success rates differ between clusters. A permutation test, which shuffles labels within each release year 300 times, gives an observed spread $T = 0.048$ (max $-$ min) with $p = 0.013$. The difference is therefore larger than chance, even when the release-year structure is kept.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{../network/figures/thanh_cong_theo_cum_tag.png}
+\caption{Success rate of each tag cluster, with 95\% Wilson confidence intervals. Clusters 8, 11 and 14 have fewer than 100 labelled games; they are shown for illustration only and are not part of the tests. Table~\ref{tab:cluster} lists only clusters with at least 100 games.}
+\end{figure}
+
+The difference is small: the lowest cluster is 0.153 and the highest is 0.201. Under the ``any'' assignment (a game belongs to every cluster that contains one of its tags), cluster 7 rises to 0.206, so the ranking of clusters depends on the assignment rule. The dominant rule is kept as the main method, because each game is counted once.
+
+\subsection{Sensitivity}
+
+Across the 12 label variants, the difference between clusters is significant ($p < 0.05$) in 10 of 12. The two variants that fail both use the Wilson threshold 0.85 with the labelled population ($p = 0.179$).
+
+With the ``all eligible games'' population, the baseline rate rises from 0.17 to 0.38, and the lowest cluster changes from cluster 7 to cluster 5. The conclusion about which cluster is lowest is therefore unstable, while the conclusion that the clusters differ is stable.
+
+\subsection{Limitations}
+
+\begin{itemize}
+\item \textbf{Correlation, not causation.} Having a tag does not show that the tag makes a game successful.
+\item \textbf{Missing tags.} 41\% of games have no tags, so the results only describe games that have tags.
+\item \textbf{Community-assigned tags} may be inconsistent.
+\item \textbf{The cluster assignment rule} affects the cluster ranking; the dominant rule is a methodological choice with a stated reason.
+\item \textbf{Survivorship bias,} since only games still on Steam are included.
+\end{itemize}
+
+% ---------------------------------------------------------------- 6
+\section{Direction 2: review text mining}
+
+\subsection{Data and cleaning}
+
+Reviews were read from the 12,945 labelled games: 342,014 reviews, which after de-duplication by \texttt{recommendationid} leave 341,479 (535 duplicates removed). The text is cleaned with regular expressions: BBCode tags and URLs are removed and whitespace is collapsed. Capitalisation is kept, because VADER uses it as a signal.
+
+Language is detected with langdetect using a fixed seed. Reviews shorter than 20 characters carry too little information and are removed from the text analysis (43,141 reviews). After this step, 287,213 English reviews remain: 170,612 from the success group and 116,601 from the failure group. Each game has at most 200 reviews, and 120,150 reviews belong to the subsample limited to 20 reviews per game, used for a robustness check.
+
+\subsection{Distinctive words}
+
+Each word $w$ is measured with log-odds with an informative prior (Monroe et al., 2008). Let $y^A_w$ and $y^B_w$ be the number of times word $w$ appears in the success and failure groups, $n^A$ and $n^B$ the total word counts of each group, and $\alpha_w$ a Dirichlet prior distributed according to the corpus-wide frequency, with $\alpha_0 = 500$:
+\begin{equation*}
+\delta_w = \log\frac{y^A_w + \alpha_w}{n^A + \alpha_0 - y^A_w - \alpha_w} - \log\frac{y^B_w + \alpha_w}{n^B + \alpha_0 - y^B_w - \alpha_w}, \qquad z_w = \frac{\delta_w}{\sqrt{\dfrac{1}{y^A_w + \alpha_w} + \dfrac{1}{y^B_w + \alpha_w}}}
+\end{equation*}
+
+The prior prevents rare words from producing large $z$ values by chance.
+
+\begin{table}[H]
+\centering
+\caption{Words that most distinguish the two groups}
+\begin{tabular}{llrr}
+\toprule
+\multicolumn{2}{c}{Used more in success} & \multicolumn{2}{c}{Used more in failure} \\
+\cmidrule(lr){1-2}\cmidrule(lr){3-4}
+Word & $z$ & Word & $z$ \\
+\midrule
+best & 61.4 & players & $-55.1$ \\
+amazing & 60.4 & developer & $-43.6$ \\
+love & 58.8 & controls & $-41.7$ \\
+fun & 54.5 & puzzle & $-39.3$ \\
+story & 53.4 & vr & $-38.7$ \\
+great & 47.3 & potential & $-36.5$ \\
+combat & 44.5 & levels & $-36.2$ \\
+genuinely & 43.9 & price & $-34.9$ \\
+dlc & 43.8 & minutes & $-32.4$ \\
+absolutely & 40.7 & screen & $-31.9$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Successful reviews use words of praise and content words (story, combat, dlc). Failed reviews use words about technical experience (controls, screen) and about the development state (potential, early access).
+
+\subsection{NMF topics}
+
+A TF-IDF matrix (uni-grams and bi-grams, \texttt{min\_df} = 10, \texttt{max\_df} = 0.5, at most 20,000 features, English stop words removed) is factorised as a non-negative matrix $X \approx WH$ with $k = 10$ topics, initialised with nndsvdar and seed 0. The topic share of review $d$ is $s_{dt} = W_{dt} / \sum_{t'} W_{dt'}$.
+
+Three seeds give optimal cosine matches of 1.0, 1.0 and 1.0, so the solution converges to the same structure. For each topic, a two-sided Mann-Whitney test compares the two groups, and Holm correction is applied across the 10 tests.
+
+\begin{table}[H]
+\centering
+\caption{NMF topics and comparison between the two groups}
+\begin{tabular}{rp{4.6cm}rrrr}
+\toprule
+Topic & Representative words & Mean success & Mean failure & $\Delta$ & Holm $\tilde p$ \\
+\midrule
+1 & just, time, story, gameplay & 0.276 & 0.340 & $-0.064$ & $<0.001$ \\
+2 & fun, fun game, friends & 0.094 & 0.076 & $+0.018$ & $<0.001$ \\
+3 & good, good game, pretty good & 0.080 & 0.076 & $+0.004$ & 0.001 \\
+4 & great, great game, great story & 0.077 & 0.057 & $+0.020$ & $<0.001$ \\
+5 & best, played, best game & 0.084 & 0.047 & $+0.037$ & $<0.001$ \\
+6 & love, love game, amazing & 0.073 & 0.042 & $+0.031$ & $<0.001$ \\
+7 & play, friends, play game & 0.083 & 0.084 & $-0.000$ & 0.043 \\
+8 & it's, worth, it's fun & 0.072 & 0.102 & $-0.030$ & $<0.001$ \\
+9 & like, games, feels & 0.098 & 0.109 & $-0.011$ & $<0.001$ \\
+10 & really, really fun, enjoyed & 0.062 & 0.066 & $-0.004$ & $<0.001$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+\item \textbf{Topic 1} is the most distinctive and leans towards failure: reviews about the story, gameplay and bugs, often with complaints.
+\item \textbf{The praise topics} (2, 4, 5, 6) lean towards success, with differences from 0.018 to 0.037.
+\item \textbf{Topic 8} (``it's worth'') leans towards failure; the phrase ``not worth'' appears often in failure reviews.
+\item \textbf{Small differences} in topics 3, 7 and 10 have small $p$-values because the samples are large, but the effect sizes are negligible. Effect size should therefore be read together with $p$.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{../text/figures/topic_prevalence.png}
+\caption{Mean share of each NMF topic in the success and failure groups.}
+\end{figure}
+
+\subsection{VADER and a supervised baseline}
+
+VADER produces a compound score $c \in [-1, 1]$. The convention is that $c \ge 0.05$ counts as a recommendation. Accuracy and AUC are measured against the \texttt{voted\_up} label, and the baseline is always predicting the majority class.
+
+\begin{table}[H]
+\centering
+\caption{VADER compared with the recommendation label}
+\begin{tabular}{lrrrr}
+\toprule
+Group & Reviews & AUC & Accuracy & Majority-class baseline \\
+\midrule
+All & 287,213 & 0.772 & 0.786 & 0.784 \\
+Success & 170,612 & 0.762 & 0.803 & 0.867 \\
+Failure & 116,601 & 0.787 & 0.762 & 0.662 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+VADER ranks reviews reasonably well (AUC 0.76--0.79), but its overall accuracy is close to the baseline. For failure reviews VADER beats the baseline; for success reviews it does worse than predicting the majority class.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{../text/figures/vader_roc.png}
+\caption{ROC curve of the VADER score against the \texttt{voted\_up} label.}
+\end{figure}
+
+By review length, VADER is weakest on short success reviews: an accuracy of 0.716 against a baseline of 0.931 for reviews under 50 characters. A possible cause is slang that is missing from the lexicon, but this is a hypothesis that has not been checked by manual coding.
+
+A supervised baseline (TF-IDF with logistic regression, $C = 1$, 5-fold stratified cross-validation) reaches an AUC of $0.947 \pm 0.002$ and an accuracy of $0.902 \pm 0.001$. The text carries a strong recommendation signal; the general-purpose lexicon does not capture it, but a model learned from the data does.
+
+\subsection{Robustness checks}
+
+\begin{itemize}
+\item \textbf{At most 20 reviews per game} (120,150 reviews): the word ranking is preserved with a Spearman $\rho = 0.855$; 18 of the top 20 success words and 15 of the top 20 failure words match the full analysis; the VADER AUC changes from 0.772 to 0.770.
+\item \textbf{Number of topics k = 8 and 12:} the direction of the praise topics and of topic 1 is unchanged. Topic labels depend on k, so the names are only suggestions.
+\item \textbf{12 label variants:} topic 1 leans towards failure with significance in 12 of 12 variants, with differences from $-0.055$ to $-0.144$. VADER does not beat the majority baseline in any of the 12 variants.
+\end{itemize}
+
+\subsection{Limitations}
+
+\begin{itemize}
+\item Reviews from the same game are not independent; games with many reviews dominate the words and topics. The 20-review cap tests only one such limit.
+\item All comparisons are correlations at the review level, not causal effects.
+\item With nearly 287,000 reviews, most differences have small $p$-values, so effect sizes matter more than $p$-values.
+\item Topic names were inferred from representative words and a few sample reviews. No independent human reader has confirmed them.
+\item The causes of VADER errors are hypotheses; the wrong cases have not been coded manually.
+\item Only the 200 most recent reviews per game are stored, so the results reflect recent reviews.
+\end{itemize}
+
+% ---------------------------------------------------------------- 7
+\section{Direction 3: player behaviour}
+
+\subsection{Behaviour variables and descriptive statistics}
+
+From each review we take the playtime at writing, total playtime, word count, helpful votes, the weighted vote score, and the number of reviews by the writer. Count variables are transformed with $\log(1 + x)$ to reduce right skew. Steam records playtime in minutes, which are converted to hours.
+
+After de-duplication there are 341,479 reviews (209,210 success and 132,269 failure). A two-sided Mann-Whitney test compares the groups, with the rank-biserial effect size $r_{rb} = 2U/(n_1 n_2) - 1$:
+
+\begin{table}[H]
+\centering
+\caption{Descriptive statistics and Mann-Whitney tests}
+\begin{tabular}{lrr}
+\toprule
+Variable & $r_{rb}$ & Holm $p$ \\
+\midrule
+Playtime when the review was written & $+0.60$ & $<0.001$ \\
+Total playtime & $+0.57$ & $<0.001$ \\
+Word count & $-0.18$ & $<0.001$ \\
+Helpful votes & $-0.40$ & $<0.001$ \\
+Weighted vote score & $-0.03$ & $<0.001$ \\
+Number of reviews by the writer & $-0.29$ & $<0.001$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The raw differences show that successful reviews come from players with more playtime, but the reviews are shorter and receive fewer votes. These are uncontrolled differences, and the next section shows that most of them come from the games' popularity.
+
+\subsection{Matching within strata (main result)}
+
+Because labels depend directly on the total number of reviews, popularity is a strong confounder. The main method compares successful and failed reviews within the same stratum, where a stratum is a release year crossed with a decile of the $\log$ total reviews of the game:
+\begin{equation*}
+\hat\delta = \frac{\sum_{t} W_t\,(\bar y_t^{\,\mathrm{S}} - \bar y_t^{\,\mathrm{F}})}{\sum_{t} W_t}
+\end{equation*}
+
+where $W_t$ is the total review weight in stratum $t$ (only strata that contain both groups are used). There are 53 strata. Confidence intervals come from a game-level bootstrap (500 resamples), because reviews of the same game are not independent.
+
+\begin{table}[H]
+\centering
+\caption{Matching within strata: differences and 95\% confidence intervals}
+\begin{tabular}{lrr}
+\toprule
+Variable (log) & Difference & 95\% CI \\
+\midrule
+Word count & $-0.304$ & $[-0.566;\ -0.032]$ \\
+Helpful votes & $-0.503$ & $[-0.730;\ -0.289]$ \\
+Playtime when written & $-0.053$ & $[-0.252;\ 0.188]$ \\
+Reviews by the writer & $+0.279$ & $[+0.137;\ +0.421]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Word count and helpful votes differ significantly: within the same year and popularity level, successful reviews are shorter and receive fewer votes. Playtime shows no reliable difference.
+
+\subsection{Other checks}
+
+\begin{itemize}
+\item \textbf{Regression with controls} (HC3 standard errors): regressing $\log(1+y)$ on group, year and $\log$ total reviews, word count falls by 48.0\% and votes fall by 42.4\% (both significant); playtime falls by 9.7\%; the number of reviews by the writer rises by 5.9\%.
+\item \textbf{Game-level analysis} (median per game, OLS): word count $-0.314$ and votes $-0.253$, both significant. Playtime and writer reviews are not significant.
+\item \textbf{Mixed model} (random intercept per game, REML): word count $-0.427$ and votes $-0.349$, both significant. Playtime ($+0.025$) and writer reviews ($+0.016$) are not significant.
+\end{itemize}
+
+Word count and votes are negative under all four methods. The sign of playtime differs between methods, so no conclusion can be drawn. The number of reviews by the writer is significant only under matching and regression.
+
+\subsection{Robustness and the choice of matching}
+
+\begin{itemize}
+\item Clustered standard errors by game: playtime $p = 0.060$; writer reviews $p = 0.136$.
+\item Thresholds of 50 and 100 reviews: word count and votes remain negative and become stronger.
+\item Wilson threshold 0.85: word count $-0.686$ and votes $-0.544$.
+\item Controlling for \texttt{voted\_up}: word count falls to $-0.516$ and votes to $-0.393$. Sentiment explains part of the effect, but not all of it.
+\item Without the popularity control: playtime changes sign ($+1.442$) and writer reviews change sign ($-0.871$). Raw comparisons are therefore not reliable.
+\item Twelve label variants: word count is negative in 12 of 12, votes are negative in 12 of 12, and playtime's confidence interval contains 0 in 12 of 12.
+\end{itemize}
+
+Matching is the main result because it compares only within the same popularity level and does not depend on a linear form of popularity.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{../behaviour/figures/forest_ols.png}
+\caption{OLS coefficients with confidence intervals for the behaviour variables.}
+\end{figure}
+
+\subsection{Limitations}
+
+\begin{itemize}
+\item Correlation, not causation.
+\item The effects are conditional on the stratum; they are not the overall effect of a game being successful.
+\item Votes depend on time: older reviews have had longer to collect votes. The model does not control for review age.
+\item Playtime and writer reviews are unstable across methods.
+\end{itemize}
+
+% ---------------------------------------------------------------- 8
+\section{Direction 4: machine learning for label prediction}
+
+\subsection{Features and leakage control}
+\label{sec:h4-features}
+
+The feature table covers the 12,945 labelled games with a success or failure label, and has 32 columns:
+\begin{itemize}
+\item \textbf{Features available at launch:} price (\texttt{price\_cents}, the price at snapshot time), release year, number of genres, Mac and Linux flags (from the store response), the discount at snapshot time (\texttt{discount\_pct}), and a missing-price flag.
+\item \textbf{Genres:} the 20 most frequent genres, one 0/1 column each, plus an ``other'' column for games with genres outside the top list. Names that differ only in capitalisation are merged (for example ``Free To Play'' and ``Free to Play'').
+\end{itemize}
+
+Excluded variables: every variable that forms part of the label, the number of owners, the number of concurrent players, SteamSpy playtime (the median is almost always 0; only 23 of 12,945 games are non-zero), and all review statistics.
+
+The variable \texttt{n\_tags} was included at first, on a conditional basis. After checking the results, the team found that the AUC on the training set (0.876) was much higher than on the test set (0.671), and the gap narrowed when this variable was dropped (0.781 against 0.718). The tag count accumulates with popularity, which breaks the rule that only launch-time features may be used. The team removed the variable from the model entirely and re-ran all the analyses.
+
+Missing prices: 368 games have no price. They are flagged by \texttt{price\_is\_missing}, and the missing values are filled with the training median inside the pipeline (learned only from the training folds).
+
+\subsection{Split and models}
+
+\begin{table}[H]
+\centering
+\caption{Temporal split}
+\begin{tabular}{lrr}
+\toprule
+Set & Games & Success rate \\
+\midrule
+Training (before 2022) & 6,732 & 0.369 \\
+Test (2022 onward) & 6,213 & 0.387 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three models are compared with two baselines, on the same feature set and with the same seed:
+\begin{itemize}
+\item \textbf{Logistic regression}, standardised, with $C \in \{0.01, 0.1, 1, 10\}$.
+\item \textbf{Random forest}, 300 trees, tuning the maximum depth and the minimum leaf size.
+\item \textbf{Gradient boosting} (\texttt{HistGradientBoostingClassifier}), tuning the learning rate, the number of iterations and the number of leaves.
+\item \textbf{Training-rate baseline:} always predicts the training success rate.
+\item \textbf{Year-only baseline:} logistic regression using only the release year.
+\end{itemize}
+
+Hyperparameters are chosen with 5-fold GroupKFold cross-validation on the training set, grouped by publisher, using AUC. The test set is used once, for evaluation.
+
+\subsection{Model comparison}
+
+\begin{table}[H]
+\centering
+\caption{Test-set results (6,213 games), threshold 0.5, bootstrap CI by game}
+\begin{tabular}{lrrrr}
+\toprule
+Model & AUC & 95\% CI for AUC & F1 & Accuracy \\
+\midrule
+Baseline: training rate & 0.500 & --- & 0.000 & 0.613 \\
+Baseline: release year only & 0.498 & $[0.484;\ 0.513]$ & 0.000 & 0.613 \\
+Logistic regression & 0.718 & $[0.704;\ 0.730]$ & 0.516 & 0.695 \\
+Random forest & 0.716 & $[0.702;\ 0.727]$ & 0.553 & 0.697 \\
+Gradient boosting & 0.722 & $[0.709;\ 0.735]$ & 0.583 & 0.704 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All three models clearly beat the year-only baseline: the lower confidence bound of the weakest model (0.702) is above the upper bound of the baseline (0.513). On AUC the three models are close, so no single model can be declared the best. On F1 at threshold 0.5, gradient boosting is highest, but F1 depends on the threshold, so this does not measure discrimination.
+
+The best hyperparameters are: logistic regression $C = 10$ (CV AUC 0.781); random forest with maximum depth 16 and minimum leaf size 5 (CV AUC 0.790); gradient boosting with learning rate 0.05, 200 iterations and 15 leaves (CV AUC 0.791). Logistic regression is almost insensitive to $C$.
+
+\subsection{Feature importance}
+
+Group-level permutation importance on the test set for gradient boosting: each group is shuffled 30 times with seed 42. The genre columns are shuffled with the same row permutation so that their correlations are kept.
+
+\begin{table}[H]
+\centering
+\caption{Drop in AUC when each feature group is shuffled (test set)}
+\begin{tabular}{lrr}
+\toprule
+Group & AUC drop & Standard deviation \\
+\midrule
+Price (\texttt{price\_cents}) & 0.1793 & 0.0068 \\
+Discount (\texttt{discount\_pct}) & 0.0348 & 0.0020 \\
+Genres (21 columns) & 0.0163 & 0.0035 \\
+Mac & 0.0155 & 0.0022 \\
+Number of genres & 0.0019 & 0.0011 \\
+Linux & 0.0005 & 0.0007 \\
+Release year & 0.0000 & 0.0000 \\
+Missing-price flag & 0.0000 & 0.0000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{../ml/figures/permutation_importance_gradient_boosting.png}
+\caption{Drop in test-set AUC when each feature group is shuffled.}
+\end{figure}
+
+The success rate rises steadily with price, over 12,577 games with a price: free 0.148; under 5 USD 0.203; 5--10 USD 0.320; 10--20 USD 0.514; 20 USD and above 0.715. This is a statistical relationship. The price in the data is the price at snapshot time, not the launch price.
+
+\textbf{Comparison with Directions 1 and 3:} the tag clusters have success rates from 0.153 to 0.201, and the genre features in the model have an AUC drop of 0.016. Both show that genre structure carries a signal, but a modest one compared with price. The word count and votes from Direction 3 are related to the label, but they are measured after launch and are computed from the same reviews used to assign the label, so they cannot be model features.
+
+\subsection{Robustness checks}
+
+The model is re-run with the 12 label variants, and with the subsample of games with at least 50 reviews. For each check, the model is compared with the year-only baseline on the same test set using a paired AUC difference. The default variant reproduces the main model's AUC of 0.7225.
+
+\begin{table}[H]
+\centering
+\caption{Robustness checks for the machine-learning model}
+\begin{tabular}{lrrl}
+\toprule
+Check & AUC & Difference from year-only & CI for the difference \\
+\midrule
+Default label (Wilson 0.80) & 0.722 & 0.224 & $[0.205;\ 0.241]$ \\
+Wilson 0.75 & 0.728 & 0.226 & $[0.208;\ 0.243]$ \\
+Wilson 0.85 & 0.716 & 0.216 & $[0.195;\ 0.236]$ \\
+``All eligible games'' population (6 variants) & 0.645--0.674 & 0.105--0.128 & positive \\
+Only games with at least 50 reviews & 0.640 & 0.151 & $[0.116;\ 0.188]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The model beats the year-only baseline in every check, so the result is not due to release year alone. However, the AUC depends on the label definition, roughly between 0.64 and 0.73. The ``all eligible games'' population has a strongly unbalanced label set (11,147 successes against 1,559 failures at threshold 0.80), so its AUC measures a different problem and cannot be compared directly with the main labels. The subsample of games with at least 50 reviews is also skewed towards success (0.847 in the test set).
+
+\subsection{Dashboard}
+
+The Streamlit dashboard (\texttt{scripts/ml/dashboard.py}) only reads output files and does not retrain models. It has three pages: a model comparison with confidence intervals and robustness checks; feature importance and success rate by price band; and success rate by release year and genre with filters. The dashboard was checked automatically on all three pages; a visual check of the layout in a browser has not yet been done.
+
+\subsection{Limitations}
+
+\begin{itemize}
+\item The price is the price at snapshot time, not the launch price.
+\item The labels depend on within-year percentiles and thresholds, so the AUC changes when the definition changes.
+\item Each model is evaluated once on the test set; there is no second validation set.
+\item Feature importance and robustness are measured for one model only (gradient boosting).
+\end{itemize}
+
+% ---------------------------------------------------------------- 9
+\section{Direction 5: publisher history proposal}
+
+\subsection{Problem and motivation}
+
+The problem: predict a game's label at the moment of launch, using only information available then: its metadata and the publisher's history up to the release year.
+
+Motivation: Direction 4 shows that metadata carries a signal, but the model does not know whether the publisher has released successful games before. The publisher is known at launch and may carry a strong signal. In the test set, 1,595 of the 5,856 games with a publisher (27\%) have a publisher that also appears in the training set, so the idea can be checked directly.
+
+\subsection{Proposed method}
+
+For a game $i$ released in year $y$ by publisher $p$ (with the name normalised), the reference set contains the games $j$ by the same publisher that have a label, were released in year $y - 1$ or earlier, and satisfy $j \ne i$. Let $S$ be the number of successes and $N$ the number of games in the reference set:
+\begin{equation*}
+\mathrm{hist\_rate}_i = \frac{k \cdot p_0 + S}{k + N}
+\end{equation*}
+
+with $k = 5$ and $p_0 = 0.369$ (the training success rate). Three features are added to the gradient-boosting model of Direction 4: \texttt{hist\_rate}, \texttt{hist\_n} (the number of reference games) and \texttt{hist\_missing} (a flag for no history). If $N = 0$ or the publisher is missing, \texttt{hist\_rate} equals $p_0$.
+
+No-future rule: the label of a game released after year $y - 1$ never enters the features of game $y$. This is checked by an automated test, and the function is compared with a direct computation on random data.
+
+When evaluating on the test set, the history uses every labelled game released earlier, including games in the test period. This is information available at launch. The history covers 38\% of the training games and 34\% of the test games.
+
+\subsection{Cross-validation and leakage control in tuning}
+
+In cross-validation on the training set, the history of every row in a fold is computed only from the labels of that fold's training part. The labels of the validation fold never enter the features of any row.
+
+The project does not use GroupKFold by publisher as Direction 4 does. The reason: with GroupKFold, all games by the same publisher fall in the same fold, so the history of the validation fold is almost empty (0.2--1.7\%). With stratified KFold the share is about 35\%. This difference is deliberate.
+
+CV results on the training set, with the same hyperparameters as Direction 4: mean AUC 0.808 without history and 0.845 with history, mean difference 0.037, approximate 95\% CI $[0.027;\ 0.047]$. The difference is positive in all 5 folds. The CV AUC is higher than the test AUC because random KFold mixes release years, so the CV confidence interval is not used for conclusions; conclusions rely on the test set.
+
+\subsection{Main experiment on the test set}
+
+The model, hyperparameters and test set are the same as in Direction 4. The baselines are the stored predictions of Direction 4 and the year-only baseline. Pre-registered rule: the proposal counts as an improvement if the lower bound of the paired bootstrap confidence interval (500 resamples by game, seed 42) for the AUC difference from Direction 4 is greater than 0.
+
+\begin{table}[H]
+\centering
+\caption{Test-set results for the proposal and the comparison models}
+\begin{tabular}{lrrr}
+\toprule
+Model & AUC & F1 & Accuracy \\
+\midrule
+Proposal: GBM + history & 0.781 & 0.652 & 0.747 \\
+Baseline: GBM from Direction 4 & 0.722 & 0.583 & 0.704 \\
+Baseline: release year only & 0.498 & 0.000 & 0.613 \\
+Ablation: logistic, year + history & 0.690 & 0.514 & 0.721 \\
+Ablation: logistic, history only & 0.691 & 0.514 & 0.720 \\
+Placebo: GBM + random history & 0.720 & 0.574 & 0.699 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Paired AUC differences (bootstrap by game)}
+\begin{tabular}{lrl}
+\toprule
+Comparison & Difference & 95\% CI \\
+\midrule
+Proposal $-$ GBM from Direction 4 (pre-registered) & 0.058 & $[0.051;\ 0.066]$ \\
+Proposal $-$ year only & 0.283 & $[0.263;\ 0.300]$ \\
+Placebo $-$ GBM from Direction 4 & $-0.003$ & $[-0.006;\ 0.001]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Conclusion under the pre-registered rule: passed,} because the lower bound of the confidence interval is $0.051 > 0$.
+
+\textbf{Placebo.} Publishers are randomly reassigned to games, the features are recomputed and the model is retrained exactly as in the proposal. The placebo gives no improvement ($-0.003$). The gain therefore comes from real publisher information, not from retraining.
+
+\begin{table}[H]
+\centering
+\caption{Results by whether the game has a publisher history}
+\begin{tabular}{lrrrrr}
+\toprule
+Group & $n$ & AUC proposal & AUC Direction 4 & Difference & 95\% CI \\
+\midrule
+With history & 2,108 & 0.857 & 0.728 & 0.129 & $[0.107;\ 0.149]$ \\
+Without history & 4,105 & 0.696 & 0.687 & 0.009 & $[0.003;\ 0.014]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The large gain comes almost entirely from games with a history. Games without a history gain a small amount, 0.009. In that group the placebo gives $-0.002$.
+
+\subsection{Sensitivity, Brier score and feature importance}
+
+\textbf{Sensitivity.} The difference is positive in every variant: $k \in \{1, 5, 20\}$, look-back window $L \in \{0, 1, 2\}$, publisher names not normalised, and keeping only \texttt{hist\_rate}. The difference ranges from 0.047 ($L = 2$) to 0.073 ($L = 0$). The look-back window matters most; $k$ and name normalisation matter little. Note that $L = 0$ uses labels from the same year, so it is not chosen as the default.
+
+\textbf{Explaining the small gain for games without a history.} The success rate of games without a history is low: 0.316 on the test set, against 0.526 for games with a history. Within that group, games with no publisher have a success rate of 0.134, and games with a publisher name but no earlier games have 0.333. Two variants test the mechanism:
+\begin{itemize}
+\item Keeping only the flag \texttt{hist\_missing} (no history rate): the difference for games without a history is 0.010, CI $[0.006;\ 0.014]$. The flag alone almost reproduces this gain.
+\item Keeping only \texttt{hist\_rate}: the difference for games without a history is 0.012. The reason is that \texttt{hist\_rate} equals the prior exactly for games without a history, so the tree still separates them as if they were flagged.
+\end{itemize}
+
+Conclusion: the small gain for games without a history comes from the ``new publisher'' flag, not from a successful track record. The flag-only variant gives an overall difference of about 0.011, against 0.058 for the full model.
+
+\textbf{Brier score.} The proposal's Brier score is 0.180, against 0.204 for Direction 4's gradient boosting. The probabilities are better calibrated, not only better ranked.
+
+\textbf{Feature importance.} The publisher history is the most important feature group (AUC drop 0.116), ahead of price (0.095), genres (0.010) and release year (0). The price effect falls from 0.179 in Direction 4 to 0.095. This suggests that part of the price signal overlaps with the publisher signal, since large publishers often set higher prices. This is a hypothesis that has not been tested.
+
+\subsection{Limitations}
+
+\begin{itemize}
+\item \textbf{Low coverage:} only 34\% of test games have a publisher history. The average effect over the whole test set depends on this share.
+\item \textbf{Label timing:} labels of older games are computed from reviews collected up to 2026, not up to the release year of those games. The history therefore depends partly on later information. A longer look-back ($L = 2$) lowers the gain to 0.047 but keeps it positive.
+\item \textbf{The gain for new publishers} comes from the new-publisher flag, not from a successful track record, as shown in the previous subsection.
+\item \textbf{CV does not reproduce time-based prediction:} conclusions rest on the test set, not on CV.
+\item \textbf{One model and one test-set evaluation.}
+\end{itemize}
+
+% ---------------------------------------------------------------- 10
+\section{Discussion}
+
+\subsection{Answers to the research questions}
+
+\textbf{Question 1 (genres and tags).} Genres and tags form clusters with a clear structure that is stable across thresholds. Success rates differ significantly between clusters, but the differences are small (0.153--0.201 against a baseline of 0.176).
+
+\textbf{Question 2 (review content).} Successful reviews stress praise and content; failed reviews stress technical issues and the development state. VADER is not enough to predict recommendations; a model learned from the data reaches an AUC of 0.947.
+
+\textbf{Question 3 (writer behaviour).} After matching on year and popularity, successful reviews are shorter and receive fewer votes. Playtime shows no reliable difference.
+
+\textbf{Question 4 (prediction from launch information).} Prediction is possible at a moderate level: an AUC of about 0.72 on the time-based test set, clearly above the year-only baseline. Price is the most important feature.
+
+\textbf{Question 5 (publisher history).} Publisher history raises the AUC to 0.781, and a placebo gives no gain. The gain is concentrated in the 34\% of games that have a history.
+
+\subsection{How the directions support each other}
+
+Directions 1 and 4 both show that genre structure carries a small signal, while price carries a larger one. Directions 3 and 4 show that review variables are related to the label but cannot be used for prediction, because they are consequences of the same labelling process. Direction 5 shows that the publisher is a source of signal that Direction 4 did not exploit.
+
+\subsection{Limitations of the whole project}
+
+\begin{itemize}
+\item \textbf{Correlation, not causation.} All conclusions describe statistical relationships and should not be read as causal effects of genres, price or writer behaviour.
+\item \textbf{Label definition.} Labels depend on relative popularity and on thresholds chosen in advance. Even with the sensitivity checks, the machine-learning results change with the definition.
+\item \textbf{One snapshot in time.} The data was collected on 21 November 2026; prices, tag counts and review counts change over time.
+\item \textbf{Survivorship bias and missing data.} Games that have been delisted are not in the data, and 41\% of games have no tags.
+\item \textbf{No independent human review yet.} Topic names in Direction 2 and the causes of VADER errors have not been confirmed by an independent reader. The report treats this as a limitation of Direction 2.
+\item \textbf{The dashboard has not been checked visually in a browser.} It was checked only with automated tests.
+\end{itemize}
+
+% ---------------------------------------------------------------- 11
+\section{Conclusion}
+
+The project builds a complete pipeline for mining Steam data, from collection to evaluation, with five analysis directions and an automated check of the reported numbers. The main conclusions are:
+\begin{itemize}
+\item Genre and tag structure is meaningful, but its effect on success is small.
+\item Successful and failed reviews differ in content, and machine learning extracts more signal than a general-purpose sentiment lexicon.
+\item Writer behaviour (length and votes) is related to the label after controlling for popularity.
+\item Information available at launch predicts the label at a moderate level, and price is the main signal.
+\item Publisher history is the team's proposal: it significantly improves prediction on the time-based test set.
+\end{itemize}
+
+% ---------------------------------------------------------------- References
+\begin{thebibliography}{16}
+{\small
+\bibitem{blondel} Blondel, V. D., Guillaume, J.-L., Lambiotte, R., \& Lefebvre, E. (2008). Fast unfolding of communities in large networks. \emph{Journal of Statistical Mechanics}.
+\bibitem{breiman} Breiman, L. (2001). Random forests. \emph{Machine Learning}, 45(1), 5--32.
+\bibitem{brier} Brier, G. W. (1950). Verification of forecasts expressed in terms of probability. \emph{Monthly Weather Review}.
+\bibitem{cohen} Cohen, J. (1960). A coefficient of agreement for nominal scales. \emph{Educational and Psychological Measurement}.
+\bibitem{friedman} Friedman, J. H. (2001). Greedy function approximation: a gradient boosting machine. \emph{Annals of Statistics}.
+\bibitem{holm} Holm, S. (1979). A simple sequential rejection multiple test procedure. \emph{Scandinavian Journal of Statistics}.
+\bibitem{hutto} Hutto, C. J., \& Gilbert, E. (2014). VADER: A parsimonious rule-based model for sentiment analysis of social media text. \emph{ICWSM}.
+\bibitem{lee} Lee, D. D., \& Seung, H. S. (1999). Learning the parts of objects by non-negative matrix factorization. \emph{Nature}, 401, 788--791.
+\bibitem{mackinnon} MacKinnon, J. G., \& White, H. (1985). Some heteroskedasticity-consistent covariance matrix estimators with improved finite sample properties. \emph{Journal of Econometrics}.
+\bibitem{mann} Mann, H. B., \& Whitney, D. R. (1947). On a test of whether one of two random variables is stochastically larger than the other. \emph{Annals of Mathematical Statistics}.
+\bibitem{monroe} Monroe, B. L., Colaresi, M. P., \& Quinn, K. M. (2008). Fightin' words: lexical feature selection and evaluation for identifying the content of political conflict. \emph{Political Analysis}.
+\bibitem{newman} Newman, M. E. J., \& Girvan, M. (2004). Finding and evaluating community structure in networks. \emph{Physical Review E}.
+\bibitem{pedregosa} Pedregosa, F., et al. (2011). Scikit-learn: machine learning in Python. \emph{Journal of Machine Learning Research}, 12, 2825--2830.
+\bibitem{wilson} Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. \emph{Journal of the American Statistical Association}.
+\bibitem{steamapi} Valve Corporation. Steam Web API documentation. \url{https://partner.steamgames.com/doc/webapi}
+\bibitem{steamspy} SteamSpy. API documentation. \url{https://steamspy.com/api.php}
+}
+\end{thebibliography}
+
+\end{document}
